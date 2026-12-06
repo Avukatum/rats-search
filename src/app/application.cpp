@@ -121,6 +121,7 @@ Application::Application(Options options, QObject* parent) : QObject(parent), d_
     d_->engine = std::make_unique<net::TorrentEngine>(d_->transport.get());
     d_->crawler = std::make_unique<net::Crawler>(d_->transport.get());
     d_->swarmScraper = std::make_unique<net::SwarmScraper>();
+    d_->swarmScraper->setDhtTransport(d_->transport.get());
     d_->siteScraper = std::make_unique<net::TrackerSiteScraper>();
 
     // --- Services ---------------------------------------------------------
@@ -167,6 +168,7 @@ void Application::applyConfig()
 
     d_->downloads->setDefaultDownloadPath(c->downloadPath());
     d_->trackers->setCountScrapingEnabled(c->trackersEnabled());
+    d_->trackers->setBep33Enabled(c->bep33Enabled());
     d_->trackers->setInfoScrapingEnabled(c->trackersEnabled());
     d_->replication->setEnabled(c->p2pReplication());
     // One value drives both: what we actually do when asked, and what we tell

@@ -63,7 +63,7 @@ void ConfigStore::setDefaults()
         { "databaseSharing", true }, { "databaseSnapshotMaxAgeHours", 6 }, { "databaseSnapshotMaxDriftPercent", 10 },
 
         // Indexer
-        { "indexer", true }, { "trackers", true }, { "restApi", false }, { "upnp", true }, { "holePunch", true },
+        { "indexer", true }, { "bep33Enabled", true }, { "trackers", true }, { "restApi", false }, { "upnp", true }, { "holePunch", true },
         { "relay", true }, { "relayServe", false },
 
         // Spider
@@ -304,6 +304,15 @@ bool ConfigStore::indexerEnabled() const
 void ConfigStore::setIndexerEnabled(bool enabled)
 {
     setValue("indexer", enabled);
+}
+
+bool ConfigStore::bep33Enabled() const
+{
+    return config_["bep33Enabled"].toBool(true);
+}
+void ConfigStore::setBep33Enabled(bool enabled)
+{
+    setValue("bep33Enabled", enabled);
 }
 
 bool ConfigStore::trackersEnabled() const

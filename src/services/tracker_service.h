@@ -35,6 +35,7 @@ public:
         data::TorrentRepository* repository, QObject* parent = nullptr);
 
     void setCountScrapingEnabled(bool enabled);
+    void setBep33Enabled(bool enabled);
     void setInfoScrapingEnabled(bool enabled);
 
     // Stop forwarding scrapes and tear down the underlying scrapers. Called on
@@ -66,6 +67,7 @@ private:
     net::TrackerSiteScraper* siteScraper_;
     data::TorrentRepository* repository_;
     bool countEnabled_ = false;
+    bool bep33Enabled_ = false;
     bool infoEnabled_ = false;
 };
 

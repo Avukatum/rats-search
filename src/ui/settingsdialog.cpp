@@ -333,6 +333,10 @@ QWidget* SettingsDialog::createIndexerTab()
     indexerCheck_->setToolTip(tr("Crawl the DHT network for new torrents"));
     indexerLayout->addRow(indexerCheck_);
 
+    bep33Check_ = new QCheckBox(tr("Enable BEP 33 statistics"));
+    bep33Check_->setToolTip(tr("Estimate seeders and leechers through DHT when opening torrent details or checking via API"));
+    indexerLayout->addRow(bep33Check_);
+
     trackersCheck_ = new QCheckBox(tr("Enable tracker checking"));
     trackersCheck_->setToolTip(tr("Check trackers for seeders/leechers info"));
     indexerLayout->addRow(trackersCheck_);
@@ -673,6 +677,7 @@ void SettingsDialog::loadSettings()
 
     // Indexer
     indexerCheck_->setChecked(config_->indexerEnabled());
+    bep33Check_->setChecked(config_->bep33Enabled());
     trackersCheck_->setChecked(config_->trackersEnabled());
     walkIntervalSpin_->setValue(config_->spiderWalkInterval());
 
@@ -761,6 +766,7 @@ void SettingsDialog::saveSettings()
 
     // Save Indexer
     config_->setIndexerEnabled(indexerCheck_->isChecked());
+    config_->setBep33Enabled(bep33Check_->isChecked());
     config_->setTrackersEnabled(trackersCheck_->isChecked());
     config_->setSpiderWalkInterval(walkIntervalSpin_->value());
 

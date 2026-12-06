@@ -27,6 +27,7 @@ private slots:
     void languageAndDarkMode_haveDedicatedSignals();
     void uiFont_defaultsAndClamping();
     void saveThenLoad_roundTrips();
+    void bep33_defaultsAndRoundTrips();
 
 private:
     QTemporaryDir* dir_ = nullptr;
@@ -176,6 +177,21 @@ void TestConfigStore::saveThenLoad_roundTrips()
     QVERIFY(reloaded.load());
     QCOMPARE(reloaded.filtersSizeMin(), 1024LL);
     QCOMPARE(reloaded.downloadPath(), QStringLiteral("/tmp/rats-downloads"));
+}
+
+void TestConfigStore::bep33_defaultsAndRoundTrips()
+{
+    QVERIFY(config_->bep33Enabled());
+    QSignalSpy spy(config_, &ConfigStore::configChanged);
+    config_->setBep33Enabled(false);
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.at(0).at(0).toStringList(), QStringList { "bep33Enabled" });
+    QVERIFY(config_->trackersEnabled());
+    QVERIFY(config_->save());
+    ConfigStore reloaded(path_);
+    QVERIFY(reloaded.load());
+    QVERIFY(!reloaded.bep33Enabled());
+    QVERIFY(reloaded.trackersEnabled());
 }
 
 QTEST_MAIN(TestConfigStore)

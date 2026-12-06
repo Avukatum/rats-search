@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QString>
 #include <functional>
+#include <future>
 #include <memory>
 
 namespace librats {
@@ -62,6 +63,14 @@ public:
     int carriedCircuitCount() const;
     size_t dhtNodeCount() const;
     bool isDhtRunning() const;
+
+    // Unknown estimates are -1. The future owns only a result, not a Qt object.
+    struct DhtCounts {
+        int seeders = -1;
+        int leechers = -1;
+        size_t responses = 0;
+    };
+    std::shared_future<DhtCounts> requestDhtCounts(const QString& infoHash);
 
     // Messaging
     bool sendMessage(const QString& peerId, const QString& type, const QJsonObject& data);

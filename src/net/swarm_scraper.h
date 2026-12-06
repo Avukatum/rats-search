@@ -2,6 +2,11 @@
 #define RATS_NET_SWARM_SCRAPER_H
 
 #include "net/scrape_queue.h"
+#include "net/p2p_transport.h"
+
+#include <QDeadlineTimer>
+#include <QHash>
+#include <QSet>
 
 #include <QObject>
 #include <QString>
@@ -28,6 +33,10 @@ class SwarmScraper : public QObject {
 public:
     explicit SwarmScraper(QObject* parent = nullptr);
     ~SwarmScraper() override;
+
+    void setDhtTransport(P2PTransport* transport) { dhtTransport_ = transport; }
+    void setTrackerChecksEnabled(bool enabled) { trackerChecksEnabled_ = enabled; }
+    void setBep33Enabled(bool enabled) { bep33Enabled_ = enabled; }
 
     // Request a scrape of the built-in tracker list for a torrent. `infoHash`
     // must be a 40-char hex string. Non-blocking: on success scraped() is emitted
@@ -64,6 +73,19 @@ private:
 
     static constexpr int kInfoHashHexLength = 40; // 20-byte hash as hex
     static constexpr int kMaxPoolThreads = 16; // announce worker threads
+
+    void startDhtScrape(const QString& infoHash);
+    struct PendingDht {
+        std::shared_future<P2PTransport::DhtCounts> future;
+        QDeadlineTimer deadline;
+    };
+    static constexpr int kMaxDhtPending = 2;
+    static constexpr int kDhtTimeoutMs = 90000;
+    P2PTransport* dhtTransport_ = nullptr; // application owns it; stopped after this scraper
+    bool trackerChecksEnabled_ = true;
+    bool bep33Enabled_ = false;
+    QHash<QString, PendingDht> dhtPending_;
+    QSet<QString> interactiveQueued_;
 
     ScrapeQueue queue_;
 

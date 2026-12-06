@@ -370,6 +370,7 @@ jobs:
           retention-days: 30
 
   build-macos-arm:
+    if: github.ref != 'refs/heads/bep33'
     runs-on: macos-latest
     name: macOS ARM (Apple Silicon)
     permissions:

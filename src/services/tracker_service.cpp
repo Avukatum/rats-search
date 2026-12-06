@@ -18,6 +18,13 @@ TrackerService::TrackerService(net::SwarmScraper* swarmScraper, net::TrackerSite
 void TrackerService::setCountScrapingEnabled(bool enabled)
 {
     countEnabled_ = enabled;
+    swarmScraper_->setTrackerChecksEnabled(enabled);
+}
+
+void TrackerService::setBep33Enabled(bool enabled)
+{
+    bep33Enabled_ = enabled;
+    swarmScraper_->setBep33Enabled(enabled);
 }
 
 void TrackerService::setInfoScrapingEnabled(bool enabled)
@@ -30,6 +37,7 @@ void TrackerService::stop()
     // Stop forwarding first so a late torrentIndexed / API call issues nothing,
     // then drain the scrapers (blocking announces / in-flight HTTP).
     countEnabled_ = false;
+    bep33Enabled_ = false;
     infoEnabled_ = false;
     swarmScraper_->stop();
     siteScraper_->stop();
@@ -37,7 +45,8 @@ void TrackerService::stop()
 
 bool TrackerService::checkCounts(const QString& hash, net::ScrapePriority priority)
 {
-    return countEnabled_ && swarmScraper_->requestScrape(hash, priority);
+    return (countEnabled_ || (bep33Enabled_ && priority == net::ScrapePriority::Interactive))
+        && swarmScraper_->requestScrape(hash, priority);
 }
 
 bool TrackerService::checkInfo(const QString& hash, net::ScrapePriority priority)

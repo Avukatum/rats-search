@@ -106,6 +106,9 @@ public:
     bool indexerEnabled() const;
     void setIndexerEnabled(bool enabled);
 
+    bool bep33Enabled() const;
+    void setBep33Enabled(bool enabled);
+
     bool trackersEnabled() const;
     void setTrackersEnabled(bool enabled);
 

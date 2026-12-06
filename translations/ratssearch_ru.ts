@@ -1725,6 +1725,14 @@ Do you want to install the update now?</source>
         <translation>Обходить сеть DHT в поисках новых торрентов</translation>
     </message>
     <message>
+        <source>Enable BEP 33 statistics</source>
+        <translation>Включить статистику BEP 33</translation>
+    </message>
+    <message>
+        <source>Estimate seeders and leechers through DHT when opening torrent details or checking via API</source>
+        <translation>Оценивать число сидеров и личеров через DHT при открытии карточки раздачи или запросе через API</translation>
+    </message>
+    <message>
         <location filename="../src/ui/settingsdialog.cpp" line="308"/>
         <source>Enable tracker checking</source>
         <translation>Включить проверку трекеров</translation>

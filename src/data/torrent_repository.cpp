@@ -716,10 +716,19 @@ bool TorrentRepository::updateTrackerCounts(const QString& hash, int seeders, in
     const RowSlot slot = resolve(hash);
     if (!slot.taken || !slot.ours)
         return false;
-    return db_->update(kTorrents,
-        { { "seeders", seeders }, { "leechers", leechers }, { "completed", completed },
-            { "trackersChecked", QDateTime::currentSecsSinceEpoch() } },
-        { { "id", slot.id } });
+    // A DHT estimate can be unavailable (e.g. a saturated Bloom filter).
+    // Negative counts mean unknown: do not overwrite previously stored values.
+    QVariantMap values { { "trackersChecked", QDateTime::currentSecsSinceEpoch() } };
+    if (seeders >= 0)
+        values.insert(QStringLiteral("seeders"), seeders);
+    if (leechers >= 0)
+        values.insert(QStringLiteral("leechers"), leechers);
+    if (completed >= 0)
+        values.insert(QStringLiteral("completed"), completed);
+    if (!db_->update(kTorrents, values, { { "id", slot.id } }))
+        return false;
+    emit torrentUpdated(hash);
+    return true;
 }
 
 bool TorrentRepository::updateFiles(const QString& hash, const QVector<File>& files)

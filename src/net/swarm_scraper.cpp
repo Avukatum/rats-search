@@ -3,6 +3,10 @@
 #include <QDebug>
 #include <QMutex>
 #include <QStringList>
+#include <QTimer>
+
+#include <algorithm>
+#include <chrono>
 
 #include <atomic>
 #include <functional>
@@ -50,7 +54,7 @@ const QStringList kDefaultTrackers = {
 struct AnnounceResult {
     int seeders = 0;
     int leechers = 0;
-    int completed = 0;
+    int completed = -1;
     bool success = false;
     QString error;
 };
@@ -91,7 +95,7 @@ AnnounceResult announceOne(
         result.success = true;
         result.seeders = static_cast<int>(resp.complete);
         result.leechers = static_cast<int>(resp.incomplete);
-        result.completed = 0; // not reported by an announce
+        result.completed = -1; // not reported by an announce
     } else {
         result.error = QString::fromStdString(resp.failure_reason);
     }
@@ -121,6 +125,8 @@ void SwarmScraper::stop()
 {
     stopping_.store(true);
     queue_.clear();
+    interactiveQueued_.clear();
+    dhtPending_.clear();
     // Drop tasks that have not started yet, then wait for the running announces to
     // finish. In-flight tasks check stopping_ before each announce, so they bail
     // after at most the announce already in progress rather than walking every
@@ -144,12 +150,22 @@ bool SwarmScraper::requestScrape(const QString& infoHash, ScrapePriority priorit
         return false;
     }
 
+    if (!trackerChecksEnabled_ && (!bep33Enabled_ || priority != ScrapePriority::Interactive))
+        return false;
+
     switch (queue_.submit(infoHash, priority)) {
     case ScrapeQueue::Outcome::Started:
+        if (priority == ScrapePriority::Interactive)
+            interactiveQueued_.insert(infoHash);
         startScrape(infoHash);
         return true;
     case ScrapeQueue::Outcome::Queued:
+        if (priority == ScrapePriority::Interactive)
+            interactiveQueued_.insert(infoHash);
+        return true;
     case ScrapeQueue::Outcome::Running:
+        if (priority == ScrapePriority::Interactive)
+            startDhtScrape(infoHash);
         return true;
     case ScrapeQueue::Outcome::CoolingDown:
         return false;
@@ -161,8 +177,29 @@ bool SwarmScraper::requestScrape(const QString& infoHash, ScrapePriority priorit
 // Private Methods
 // ============================================================================
 
+void SwarmScraper::startDhtScrape(const QString& infoHash)
+{
+    if (!bep33Enabled_ || !dhtTransport_ || dhtPending_.contains(infoHash) || dhtPending_.size() >= kMaxDhtPending)
+        return;
+    auto future = dhtTransport_->requestDhtCounts(infoHash);
+    if (future.valid()) {
+        dhtPending_.insert(infoHash, PendingDht { std::move(future), QDeadlineTimer(kDhtTimeoutMs) });
+        qInfo() << "BEP33: lookup started" << infoHash;
+    }
+}
+
 void SwarmScraper::startScrape(const QString& infoHash)
 {
+    // First version: only explicit checks (details / API), not crawler indexing.
+    if (interactiveQueued_.remove(infoHash))
+        startDhtScrape(infoHash);
+    if (!trackerChecksEnabled_) {
+        // DHT-only mode: no tracker sockets; finish asynchronously on the Qt thread.
+        QTimer::singleShot(0, this, [this, infoHash] {
+            onScrapeFinished(infoHash, false, -1, -1, -1);
+        });
+        return;
+    }
     const std::string hashStd = infoHash.toStdString();
     const int timeout = kTimeoutMs;
 
@@ -185,9 +222,10 @@ void SwarmScraper::startScrape(const QString& infoHash)
                 AnnounceResult one = announceOne(url, hashStd, timeout, [this] { return stopping_.load(); });
                 if (one.success) {
                     QMutexLocker locker(&state->mutex);
-                    if (!state->best.success || one.seeders > state->best.seeders) {
-                        state->best = one;
-                    }
+                    state->best.success = true;
+                    state->best.seeders = std::max(state->best.seeders, one.seeders);
+                    state->best.leechers = std::max(state->best.leechers, one.leechers);
+                    state->best.completed = std::max(state->best.completed, one.completed);
                 }
             }
 
@@ -213,6 +251,41 @@ void SwarmScraper::startScrape(const QString& infoHash)
 
 void SwarmScraper::onScrapeFinished(const QString& infoHash, bool success, int seeders, int leechers, int completed)
 {
+    if (stopping_.load())
+        return;
+
+    // All merging happens on the Qt thread. Poll a shared future without ever
+    // blocking the GUI. A duplicate librats lookup can drop its callback;
+    // broken promises, no filters and deadlines all fall back to tracker data.
+    auto it = dhtPending_.find(infoHash);
+    if (it != dhtPending_.end()) {
+        if (it->future.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
+            try {
+                const auto counts = it->future.get();
+                qInfo() << "BEP33:" << infoHash << "responses" << counts.responses
+                        << "seeders" << counts.seeders << "leechers" << counts.leechers;
+                if (bep33Enabled_ && (counts.seeders >= 0 || counts.leechers >= 0)) {
+                    if (!success) {
+                        seeders = leechers = completed = -1;
+                    }
+                    seeders = std::max(seeders, counts.seeders);
+                    leechers = std::max(leechers, counts.leechers);
+                    success = true;
+                }
+            } catch (const std::future_error&) {
+                qInfo() << "BEP33: lookup ended without result" << infoHash;
+            }
+        } else if (!it->deadline.hasExpired()) {
+            QTimer::singleShot(200, this, [this, infoHash, success, seeders, leechers, completed] {
+                onScrapeFinished(infoHash, success, seeders, leechers, completed);
+            });
+            return;
+        } else {
+            qInfo() << "BEP33: lookup timed out" << infoHash;
+        }
+        dhtPending_.erase(it);
+    }
+
     const QStringList next = queue_.finish(infoHash, success);
 
     if (success) {

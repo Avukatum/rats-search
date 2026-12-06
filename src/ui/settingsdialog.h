@@ -104,6 +104,7 @@ private:
 
     // Indexer settings
     QCheckBox* indexerCheck_;
+    QCheckBox* bep33Check_;
     QCheckBox* trackersCheck_;
 
     // Performance settings
