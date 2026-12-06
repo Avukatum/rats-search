@@ -10,6 +10,7 @@
 #undef slots
 #undef signals
 #include "librats/dht/dht.h"
+#include "librats/dht/id.h"
 #include "librats/node/node.h"
 #include "librats/peer/peer.h"
 #include "librats/peer/peer_id.h"
