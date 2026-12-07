@@ -4,6 +4,9 @@
 #include "format.h"
 #include "services/indexing_service.h"
 #include "services/search_service.h"
+#include "services/tracker_service.h"
+#include "data/torrent_repository.h"
+#include <memory>
 #include "torrentmenu.h"
 #include <QFont>
 #include <QMenu>
@@ -125,6 +128,39 @@ void ActivityWidget::setApplication(rats::app::Application* app)
             connect(indexing, &rats::service::IndexingService::torrentIndexed, this, &ActivityWidget::onNewTorrent);
         }
 
+        auto updateCounts = [this](const QString& hash, int seeders, int leechers, int completed) {
+            const QString key = hash.toLower();
+            auto apply = [&](rats::domain::Torrent& t) {
+                if (seeders >= 0) t.seeders = seeders;
+                if (leechers >= 0) t.leechers = leechers;
+                if (completed >= 0) t.completed = completed;
+            };
+            auto queued = queuedByHash_.find(key);
+            if (queued != queuedByHash_.end()) apply(queued.value());
+            auto displayed = displayedTorrents_.find(key);
+            if (displayed == displayedTorrents_.end()) return;
+            apply(displayed.value());
+            for (int i = 0; i < torrentList_->count(); ++i) {
+                auto* item = torrentList_->item(i);
+                if (item->data(Qt::UserRole).toString().compare(hash, Qt::CaseInsensitive) != 0) continue;
+                std::unique_ptr<QListWidgetItem> updated(createTorrentItem(displayed.value()));
+                item->setText(updated->text());
+                item->setToolTip(updated->toolTip());
+                item->setData(Qt::UserRole + 1, updated->data(Qt::UserRole + 1));
+                break;
+            }
+        };
+        if (app_->trackers())
+            connect(app_->trackers(), &rats::service::TrackerService::countsUpdated, this, updateCounts);
+        if (app_->torrents())
+            connect(app_->torrents(), &rats::data::TorrentRepository::torrentUpdated, this,
+                [this, updateCounts](const QString& hash) {
+                    const QString key = hash.toLower();
+                    if (!queuedByHash_.contains(key) && !displayedTorrents_.contains(key)) return;
+                    if (const auto stored = app_->torrents()->get(hash, false))
+                        updateCounts(hash, stored->seeders, stored->leechers, stored->completed);
+                });
+
         // Load initial recent torrents
         loadRecentTorrents();
     }
@@ -148,7 +184,7 @@ void ActivityWidget::loadRecentTorrents()
         if (info.isValid()) {
             QListWidgetItem* item = createTorrentItem(info);
             torrentList_->addItem(item);
-            displayedTorrents_[info.hash] = info;
+            displayedTorrents_[info.hash.toLower()] = info;
         }
     }
 
@@ -163,7 +199,7 @@ void ActivityWidget::loadRecentTorrents()
 
 void ActivityWidget::onNewTorrent(const rats::domain::Torrent& torrent)
 {
-    const QString hash = torrent.hash;
+    const QString hash = torrent.hash.toLower();
 
     // Check if we already have this torrent in queue or display
     if (queuedByHash_.contains(hash) || displayedTorrents_.contains(hash)) {
@@ -200,7 +236,9 @@ void ActivityWidget::displayNextTorrent()
     rats::domain::Torrent torrent = displayQueue_.dequeue();
 
     // Remove from queue association
-    queuedByHash_.remove(torrent.hash);
+    const auto key = torrent.hash.toLower();
+    if (queuedByHash_.contains(key)) torrent = queuedByHash_.take(key);
+    if (app_ && app_->trackers()) app_->trackers()->applyRecentCounts(torrent);
 
     // The indexing signal already carries the full torrent entity, so we can
     // display it directly without a second lookup.
@@ -213,20 +251,20 @@ void ActivityWidget::displayNextTorrent()
 void ActivityWidget::addTorrentToDisplay(const rats::domain::Torrent& torrent)
 {
     // Skip if already displayed
-    if (displayedTorrents_.contains(torrent.hash)) {
+    if (displayedTorrents_.contains(torrent.hash.toLower())) {
         return;
     }
 
     // Create item and insert at top
     QListWidgetItem* item = createTorrentItem(torrent);
     torrentList_->insertItem(0, item);
-    displayedTorrents_[torrent.hash] = torrent;
+    displayedTorrents_[torrent.hash.toLower()] = torrent;
 
     // Remove old items if over limit
     while (torrentList_->count() > MAX_DISPLAY_SIZE) {
         QListWidgetItem* lastItem = torrentList_->takeItem(torrentList_->count() - 1);
         if (lastItem) {
-            QString hash = lastItem->data(Qt::UserRole).toString();
+            QString hash = lastItem->data(Qt::UserRole).toString().toLower();
             displayedTorrents_.remove(hash);
             queuedByHash_.remove(hash);
             delete lastItem;

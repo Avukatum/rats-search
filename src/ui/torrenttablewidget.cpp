@@ -2,6 +2,9 @@
 #include "searchresultmodel.h"
 #include "torrentitemdelegate.h"
 #include "torrentmenu.h"
+#include "app/application.h"
+#include "data/torrent_repository.h"
+#include "services/tracker_service.h"
 
 #include <QHeaderView>
 #include <QMenu>
@@ -64,6 +67,18 @@ void TorrentTableWidget::setupTable()
 void TorrentTableWidget::setApplication(rats::app::Application* app)
 {
     app_ = app;
+    if (app_ && app_->trackers()) {
+        connect(app_->trackers(), &rats::service::TrackerService::countsUpdated,
+            model_, &SearchResultModel::updateCounts, Qt::UniqueConnection);
+    }
+    if (app_ && app_->torrents()) {
+        connect(app_->torrents(), &rats::data::TorrentRepository::torrentUpdated, this,
+            [this](const QString& hash) {
+                if (!model_->containsHash(hash)) return;
+                if (const auto stored = app_->torrents()->get(hash, false))
+                    model_->updateCounts(hash, stored->seeders, stored->leechers, stored->completed);
+            });
+    }
     onApplicationSet();
 }
 
@@ -103,6 +118,15 @@ void TorrentTableWidget::setTorrents(const QVector<rats::domain::Torrent>& torre
     for (const rats::domain::Torrent& t : torrents) {
         rats::domain::SearchHit hit;
         hit.torrent = t;
+        // Feed/favorites and previously loaded pages may carry old snapshots.
+        if (app_ && app_->torrents()) {
+            if (const auto stored = app_->torrents()->get(t.hash, false)) {
+                if (stored->seeders >= 0) hit.torrent.seeders = stored->seeders;
+                if (stored->leechers >= 0) hit.torrent.leechers = stored->leechers;
+                if (stored->completed >= 0) hit.torrent.completed = stored->completed;
+            }
+        }
+        if (app_ && app_->trackers()) app_->trackers()->applyRecentCounts(hit.torrent);
         hits.append(hit);
     }
     model_->setResults(hits);
