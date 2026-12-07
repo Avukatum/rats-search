@@ -34,11 +34,11 @@
 | Раздел | Настройка | По умолчанию |
 | --- | --- | --- |
 | Индексатор | Включить статистику BEP 33 (mod) | Вкл. |
-| Индексатор | Получать описания и обложки | Вкл. |
+| Индексатор | Получать описания и обложки (mod) | Вкл. |
 | Сеть / P2P | Получать ленту от пиров (mod) | Вкл. |
 | Сеть / P2P | Импортировать входящие анонсы раздач (mod) | Вкл. |
 
-Проверка статистики публичных UDP-трекеров отключена по умолчанию и управляется отдельно. **Язык интерфейса по умолчанию — русский**, его можно изменить в настройках. Автоматическая проверка обновлений при запуске отключена. Ранее сохранённые значения существующих настроек сохраняются.
+Получение описаний и обложек уже было в оригинале; нововведение — отдельный переключатель, независимый от проверки статистики публичных UDP-трекеров. Последняя отключена по умолчанию. **Язык интерфейса по умолчанию — русский**, его можно изменить в настройках. Автоматическая проверка обновлений при запуске отключена. Ранее сохранённые значения существующих настроек сохраняются.
 
 ### Скачать и узнать больше
 
@@ -72,7 +72,7 @@ Thanks to [DEgITx](https://github.com/DEgITx) and all upstream contributors for 
 | Network / P2P | Receive peer feed | On |
 | Network / P2P | Import incoming torrent announcements | On |
 
-Public UDP tracker statistics are disabled by default and can be enabled separately. **Russian is the default interface language**, but it can be changed in Settings. Startup update checks are disabled by default. Existing saved settings are preserved.
+Descriptions and covers were already supported upstream; the new feature is a separate toggle independent of public UDP tracker statistics, which are disabled by default. **Russian is the default interface language**, but it can be changed in Settings. Startup update checks are disabled by default. Existing saved settings are preserved.
 
 ### Download and learn more
 
