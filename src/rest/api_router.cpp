@@ -1,4 +1,5 @@
 #include "rest/api_router.h"
+#include "common/naming_regex.h"
 
 #include "app/application.h"
 #include "app/config_store.h"
@@ -509,7 +510,7 @@ void ApiRouter::registerMethods()
         // An unparsable pattern would silently accept every name (FilterPolicy
         // skips an invalid regex), which reads as "the filter does nothing".
         if (!fs.namingRegExp.isEmpty()) {
-            const QRegularExpression re(fs.namingRegExp);
+            const auto re = common::compileNameRegex(fs.namingRegExp);
             if (!re.isValid()) {
                 respond(Result::failure(QStringLiteral("Invalid name filter regex: %1").arg(re.errorString())));
                 return;
@@ -833,6 +834,11 @@ void ApiRouter::registerMethods()
     });
 
     add("config.set", [this](const QJsonObject& params, const ResultCallback& respond) {
+        // Validate both the nested and dotted API forms before changing settings.
+        for (const auto& pattern : {params.value("filters.namingRegExp"), params.value("filters").toObject().value("namingRegExp")}) {
+            const QString error = common::nameRegexError(pattern.toString());
+            if (!error.isEmpty()) { respond(Result::failure(error)); return; }
+        }
         const QStringList changed = app_->config()->fromJson(params);
         QJsonObject result;
         result["changed"] = QJsonArray::fromStringList(changed);

@@ -6,6 +6,8 @@
 #include <QObject>
 #include <QString>
 #include <QTimer>
+#include <QElapsedTimer>
+#include <chrono>
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -79,6 +81,7 @@ private:
         QString peerIp;
         uint16_t peerPort = 0;
         bool sampled = false;
+        std::chrono::steady_clock::time_point queuedAt;
     };
 
     // Borrowed BitTorrent subsystem (null if the transport has none).
@@ -98,7 +101,8 @@ private:
     static constexpr int DEFAULT_IGNORE_INTERVAL_MS = 1000;
     static constexpr int METADATA_QUEUE_INTERVAL_MS = 100;
     static constexpr int MAX_CONCURRENT_METADATA_FETCHES = 10;
-    static constexpr int MAX_CONCURRENT_SAMPLE_FETCHES = 2;
+    static constexpr int RESERVED_SAMPLE_FETCHES = 3;
+    static constexpr int MAX_CONCURRENT_SAMPLE_FETCHES = 4;
     static constexpr size_t MAX_SAMPLE_QUEUE = 128;
     static constexpr size_t MAX_RECENT_HASHES = 10000;
 
@@ -118,6 +122,14 @@ private:
     std::atomic<int> activeSampleFetches_{0};
     std::queue<MetadataRequest> sampleQueue_;
     std::set<QString> queuedSamples_;
+    QElapsedTimer statsTimer_;
+    quint64 sampleReceived_ = 0;
+    quint64 sampleQueued_ = 0;
+    quint64 sampleSkipped_ = 0;
+    quint64 sampleDequeuedSkipped_ = 0;
+    quint64 sampleStarted_ = 0;
+    quint64 announceStarted_ = 0;
+    std::atomic<quint64> sampleOk_{0}, sampleFailed_{0}, announceOk_{0}, announceFailed_{0};
 
     std::queue<MetadataRequest> metadataQueue_;
     std::mutex queueMutex_;

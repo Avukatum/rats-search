@@ -1519,6 +1519,10 @@ Do you want to install the update now?</source>
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message><source>Invalid name filter</source><translation>Некорректный фильтр названий</translation></message>
+    <message><source>Correct the regular expression before continuing:
+%1</source><translation>Исправьте регулярное выражение перед продолжением:
+%1</translation></message>
     <message><source>Connect to Rats Search P2P network (mod)</source><translation>Подключаться к P2P-сети Rats Search (mod)</translation></message>
     <message><source>Requires restart. Disable remote search, peer exchange and replication while keeping BitTorrent DHT active.</source><translation>Требуется перезапуск. Отключает удалённый поиск, обмен с пирами и репликацию, сохраняя работу BitTorrent DHT.</translation></message>
     <message><source>Enable BEP 51 active discovery (mod)</source><translation>Включить активное обнаружение раздач BEP 51 (mod)</translation></message>

@@ -12,6 +12,7 @@
 #include "domain/content.h"
 #include "domain/torrent.h"
 #include "services/filter_policy.h"
+#include "common/naming_regex.h"
 
 using namespace rats::domain;
 using namespace rats::service;
@@ -49,6 +50,8 @@ private slots:
     void testAdultFilter();
     void testNamingRegExp();
     void testNegativeLookaheadPattern();
+    void testNamePresets();
+    void testInvalidNameRegexRejects();
 };
 
 void TestFilterPolicy::testEmptyFilterAcceptsEverything()
@@ -220,5 +223,37 @@ void TestFilterPolicy::testNegativeLookaheadPattern()
     QVERIFY(!policy.accepts(makeTorrent("badword", ContentType::Video)));
 }
 
+void TestFilterPolicy::testNamePresets()
+{
+    using namespace rats::common;
+    QVERIFY(!compileNameRegex(legacyRussianEnglishRegex()).isValid());
+    QVERIFY(compileNameRegex(russianEnglishRegex()).isValid());
+    FilterSettings s;
+    s.namingRegExp = russianEnglishRegex();
+    FilterPolicy policy(s);
+    for (const auto& name : {QStringLiteral("Windows 11 [x64]"), QString::fromUtf8("Ёж № 1 — «Привет»")})
+        QVERIFY(policy.accepts(makeTorrent(name, ContentType::Video)));
+    for (const auto& name : {QString::fromUtf8("日本語"), QString::fromUtf8("中文"), QString::fromUtf8("한국어"),
+             QString::fromUtf8("Українська"), QString::fromUtf8("Беларускі ў"), QString::fromUtf8("Café"),
+             QString::fromUtf8("Kelvin"), QStringLiteral("abc\n")})
+        QVERIFY(!policy.accepts(makeTorrent(name, ContentType::Video)));
+    s.namingRegExp = englishRegex();
+    policy.setSettings(s);
+    QVERIFY(policy.accepts(makeTorrent("Windows [x64]", ContentType::Software)));
+    QVERIFY(!policy.accepts(makeTorrent(QString::fromUtf8("Ёж"), ContentType::Video)));
+}
+void TestFilterPolicy::testInvalidNameRegexRejects()
+{
+    FilterSettings s;
+    s.namingRegExp = QStringLiteral("[");
+    FilterPolicy policy(s);
+    QVERIFY(!policy.accepts(makeTorrent("movie", ContentType::Video)));
+    s.namingRegExpNegative = true;
+    policy.setSettings(s);
+    QVERIFY(!policy.accepts(makeTorrent("movie", ContentType::Video)));
+    s.namingRegExp.clear();
+    policy.setSettings(s);
+    QVERIFY(policy.accepts(makeTorrent("movie", ContentType::Video)));
+}
 QTEST_MAIN(TestFilterPolicy)
 #include "test_filter_policy.moc"

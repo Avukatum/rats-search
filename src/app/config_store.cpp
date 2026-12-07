@@ -1,6 +1,7 @@
 #include "app/config_store.h"
 
 #include "common/logging.h"
+#include "common/naming_regex.h"
 
 #include <QDebug>
 #include <QDir>
@@ -130,6 +131,15 @@ bool ConfigStore::load()
     }
 
     validateAndClamp();
+    if (filtersNamingRegExp() == common::legacyRussianEnglishRegex()) {
+        QJsonObject filters = config_["filters"].toObject();
+        filters["namingRegExp"] = common::russianEnglishRegex();
+        config_["filters"] = filters;
+        dirty_ = true;
+        qInfo() << "Migrated broken Russian + English name filter";
+        // Persist the migration; if writing fails, keep the repaired in-memory value.
+        save();
+    }
     qInfo() << "Config loaded from" << configPath_;
     return true;
 }

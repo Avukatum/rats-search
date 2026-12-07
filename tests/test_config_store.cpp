@@ -1,4 +1,7 @@
 #include "app/config_store.h"
+#include "common/naming_regex.h"
+#include <QFile>
+#include <QJsonDocument>
 
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -31,6 +34,7 @@ private slots:
     void forkDefaultsAndExplicitSettings();
     void independentImportAndInfoSettings();
     void bep51AndRatsOverlayRoundTrip();
+    void migrateOnlyLegacyNameRegex();
 
 private:
     QTemporaryDir* dir_ = nullptr;
@@ -247,6 +251,24 @@ void TestConfigStore::bep51AndRatsOverlayRoundTrip()
     QVERIFY(!reloaded.ratsP2pEnabled());
     QVERIFY(reloaded.indexerEnabled());
     QVERIFY(reloaded.bep33Enabled());
+}
+
+void TestConfigStore::migrateOnlyLegacyNameRegex()
+{
+    for (const auto& pattern : {rats::common::legacyRussianEnglishRegex(), QStringLiteral("custom.*")}) {
+        QFile file(path_);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(QJsonDocument(QJsonObject{{"filters", QJsonObject{{"namingRegExp", pattern}, {"namingRegExpNegative", true}}}}).toJson());
+        file.close();
+        ConfigStore reloaded(path_);
+        QVERIFY(reloaded.load());
+        const auto expected = pattern == rats::common::legacyRussianEnglishRegex()
+            ? rats::common::russianEnglishRegex() : pattern;
+        QCOMPARE(reloaded.filtersNamingRegExp(), expected);
+        QVERIFY(reloaded.filtersNamingRegExpNegative());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(QJsonDocument::fromJson(file.readAll()).object().value("filters").toObject().value("namingRegExp").toString(), expected);
+    }
 }
 
 QTEST_MAIN(TestConfigStore)

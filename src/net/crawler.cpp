@@ -108,6 +108,7 @@ bool Crawler::start()
 #endif
 
         running_ = true;
+        statsTimer_.start();
 
         walkTimer_->start(walkIntervalMs_);
         ignoreTimer_->start(DEFAULT_IGNORE_INTERVAL_MS);
@@ -199,6 +200,18 @@ void Crawler::onSpiderWalk()
 
 void Crawler::onIgnoreToggle()
 {
+    // Compact cumulative session counters: no DEBUG log required for throughput tests.
+    if (running_ && statsTimer_.isValid() && statsTimer_.elapsed() >= 60000) {
+        statsTimer_.restart();
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        qInfo() << "Crawler stats:" << "BEP51 received" << sampleReceived_
+                << "queued" << sampleQueued_ << "skipped" << sampleSkipped_
+                << "dequeueSkipped" << sampleDequeuedSkipped_
+                << "waiting" << sampleQueue_.size() << "active" << activeSampleFetches_.load()
+                << "started" << sampleStarted_ << "ok" << sampleOk_.load() << "failed" << sampleFailed_.load()
+                << "| announce waiting" << metadataQueue_.size()
+                << "started" << announceStarted_ << "ok" << announceOk_.load() << "failed" << announceFailed_.load();
+    }
 #ifdef RATS_SEARCH_FEATURES
     // Rate limiting: toggle spider ignore mode to throttle incoming DHT requests.
     librats::Bittorrent* bt = bittorrent();
@@ -220,18 +233,20 @@ void Crawler::processMetadataQueue()
         {
             std::lock_guard<std::mutex> lock(queueMutex_);
             const int activeSamples = activeSampleFetches_.load();
-            // Reserve one slot for samples when there is a backlog of announces;
-            // otherwise the experimental path can starve indefinitely.
-            // A second sample may run only when no announce is waiting.
+            // Reserve three slots for sampling when both queues have work.
+            // A fourth may run when the announce queue is empty.
             if (bep51Enabled_ && !sampleQueue_.empty() &&
                 activeSamples < MAX_CONCURRENT_SAMPLE_FETCHES &&
-                (activeSamples == 0 || metadataQueue_.empty())) {
+                (activeSamples < RESERVED_SAMPLE_FETCHES || metadataQueue_.empty())) {
                 request = sampleQueue_.front();
                 sampleQueue_.pop();
                 queuedSamples_.erase(request.infoHash);
                 std::lock_guard<std::mutex> hashes(recentHashesMutex_);
                 if (recentHashes_.count(request.infoHash) ||
-                    (knownHashFilter_ && knownHashFilter_(request.infoHash))) continue;
+                    (knownHashFilter_ && knownHashFilter_(request.infoHash))) {
+                    ++sampleDequeuedSkipped_;
+                    continue;
+                }
                 recentHashes_.insert(request.infoHash);
                 if (recentHashes_.size() > MAX_RECENT_HASHES)
                     recentHashes_.erase(recentHashes_.begin(), std::next(recentHashes_.begin(), recentHashes_.size() / 2));
@@ -258,15 +273,21 @@ void Crawler::onAnnounce(const std::array<uint8_t, 20>& infoHash, const std::str
 
     // Sampled hashes have no endpoint. Keep a bounded, lower-priority queue.
     if (port == 0) {
-        if (!bep51Enabled_ || sampleQueue_.size() >= MAX_SAMPLE_QUEUE || queuedSamples_.count(hashHex)) return;
+        ++sampleReceived_;
+        if (!bep51Enabled_ || sampleQueue_.size() >= MAX_SAMPLE_QUEUE || queuedSamples_.count(hashHex)) {
+            ++sampleSkipped_;
+            return;
+        }
         {
             std::lock_guard<std::mutex> lock(recentHashesMutex_);
-            if (recentHashes_.count(hashHex)) return;
+            if (recentHashes_.count(hashHex)) { ++sampleSkipped_; return; }
         }
-        if (knownHashFilter_ && knownHashFilter_(hashHex)) return;
+        if (knownHashFilter_ && knownHashFilter_(hashHex)) { ++sampleSkipped_; return; }
         MetadataRequest request;
         request.infoHash = hashHex;
         request.sampled = true;
+        request.queuedAt = std::chrono::steady_clock::now();
+        ++sampleQueued_;
         sampleQueue_.push(request);
         queuedSamples_.insert(hashHex);
         qDebug() << "BEP51: queued sample" << hashHex.left(16);
@@ -310,6 +331,7 @@ void Crawler::onAnnounce(const std::array<uint8_t, 20>& infoHash, const std::str
         request.infoHash = hashHex;
         request.peerIp = QString::fromStdString(ip);
         request.peerPort = port;
+        request.queuedAt = std::chrono::steady_clock::now();
         metadataQueue_.push(request);
     }
 }
@@ -324,7 +346,10 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
 
     activeFetches_++;
     const bool sampled = request.sampled;
-    if (sampled) activeSampleFetches_++;
+    if (sampled) { ++activeSampleFetches_; ++sampleStarted_; }
+    else ++announceStarted_;
+    const auto startedAt = std::chrono::steady_clock::now();
+    const auto waitMs = std::chrono::duration_cast<std::chrono::milliseconds>(startedAt - request.queuedAt).count();
 
     const QString infoHash = request.infoHash;
     const QString peerIp = request.peerIp;
@@ -337,12 +362,20 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
 
     // librats manages the temporary torrent, the BEP 9 fetch and the timeout; it
     // invokes this callback exactly once (success or timeout) on a worker thread.
-    auto onResult = [this, infoHash, peerIp, peerPort, sampled](
+    auto onResult = [this, infoHash, peerIp, peerPort, sampled, startedAt, waitMs](
                         const librats::bittorrent::TorrentInfo& torrentInfo, bool success, const std::string& err) {
         activeFetches_--;
         if (sampled) activeSampleFetches_--;
 
-        if (!success || !torrentInfo.is_valid()) {
+        const bool ok = success && torrentInfo.is_valid();
+        if (sampled) { if (ok) ++sampleOk_; else ++sampleFailed_; }
+        else { if (ok) ++announceOk_; else ++announceFailed_; }
+        const auto fetchMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - startedAt).count();
+        qInfo() << "Crawler metadata result" << (sampled ? "BEP51" : "announce")
+                << infoHash.left(16) << (ok ? "ok" : "failed")
+                << "waitMs" << static_cast<qint64>(waitMs) << "fetchMs" << static_cast<qint64>(fetchMs);
+        if (!ok) {
             if (sampled) {
                 std::lock_guard<std::mutex> lock(recentHashesMutex_);
                 recentHashes_.erase(infoHash);

@@ -1,6 +1,8 @@
 #include "services/filter_policy.h"
 
 #include "domain/content.h"
+#include "common/naming_regex.h"
+#include <QDebug>
 
 #include <QRegularExpression>
 
@@ -23,7 +25,10 @@ void FilterPolicy::compileNamingRegex()
         namingRegex_ = QRegularExpression();
         return;
     }
-    namingRegex_ = QRegularExpression(settings_.namingRegExp, QRegularExpression::CaseInsensitiveOption);
+    namingRegex_ = common::compileNameRegex(settings_.namingRegExp);
+    if (!namingRegex_.isValid())
+        qWarning() << "Invalid active name filter; indexing rejects new names until corrected:"
+                   << namingRegex_.errorString() << "offset" << namingRegex_.patternErrorOffset();
 }
 
 QString FilterPolicy::rejectionReason(const domain::Torrent& t) const
@@ -76,8 +81,9 @@ QString FilterPolicy::checkAdult(const domain::Torrent& t) const
 
 QString FilterPolicy::checkNamingRegExp(const domain::Torrent& t) const
 {
-    if (settings_.namingRegExp.isEmpty() || !namingRegex_.isValid())
-        return QString();
+    if (settings_.namingRegExp.isEmpty()) return {};
+    if (!namingRegex_.isValid())
+        return QStringLiteral("Invalid active name filter: %1").arg(namingRegex_.errorString());
 
     const bool matches = namingRegex_.match(t.name).hasMatch();
     if (settings_.namingRegExpNegative) {

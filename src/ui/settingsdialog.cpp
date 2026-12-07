@@ -5,6 +5,7 @@
 #include "app/translation_manager.h"
 #include "autostartmanager.h"
 #include "common/logging.h"
+#include "common/naming_regex.h"
 #include "rest/api_router.h"
 #include <QApplication>
 
@@ -400,8 +401,8 @@ QWidget* SettingsDialog::createFiltersTab()
     QComboBox* regexExamples = new QComboBox();
     regexExamples->addItem(tr("Examples..."), "");
     regexExamples->addItem(tr("Russian + English only"),
-        QString::fromUtf8(R"(^[А-Яа-я0-9A-Za-z.!@?#"$%&:;() *\+,\/;\-=[\\\]\^_{|}<>\u0400-\u04FF]+$)"));
-    regexExamples->addItem(tr("English only"), R"(^[0-9A-Za-z.!@?#"$%&:;() *\+,\/;\-=[\\\]\^_{|}<>]+$)");
+        rats::common::russianEnglishRegex());
+    regexExamples->addItem(tr("English only"), rats::common::englishRegex());
     regexExamples->addItem(tr("Ignore 'badword'"), R"(^((?!badword).)*$)");
 
     connect(regexExamples, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, regexExamples](int index) {
@@ -865,6 +866,12 @@ QJsonObject SettingsDialog::currentFilters() const
 
 void SettingsDialog::runCleanup(bool dryRun)
 {
+    const QString regexError = rats::common::nameRegexError(regexEdit_->text());
+    if (!regexError.isEmpty()) {
+        QMessageBox::warning(this, tr("Invalid name filter"), tr("Correct the regular expression before continuing:\n%1").arg(regexError));
+        regexEdit_->setFocus();
+        return;
+    }
     cleanupProgressBar_->setVisible(false);
     cleanupProgress_->setObjectName("cleanupProgressLabel");
     cleanupProgress_->setText(dryRun ? tr("Checking torrents against filters...") : tr("Cleaning torrents..."));
@@ -906,6 +913,12 @@ void SettingsDialog::onBrowseDataPath()
 
 void SettingsDialog::onAccepted()
 {
+    const QString regexError = rats::common::nameRegexError(regexEdit_->text());
+    if (!regexError.isEmpty()) {
+        QMessageBox::warning(this, tr("Invalid name filter"), tr("Correct the regular expression before continuing:\n%1").arg(regexError));
+        regexEdit_->setFocus();
+        return;
+    }
     saveSettings();
     accept();
 }
