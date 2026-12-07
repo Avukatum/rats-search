@@ -59,6 +59,10 @@ void TrackerService::onTorrentIndexed(const domain::Torrent& torrent)
     // Carry its fresh result into that row rather than waiting out the cooldown.
     if (const auto* counts = recentCounts(torrent.hash))
         repository_->updateTrackerCounts(torrent.hash, counts->seeders, counts->leechers, counts->completed);
+}
+
+void TrackerService::onTorrentIndexedForScrape(const domain::Torrent& torrent)
+{
     checkCounts(torrent.hash, net::ScrapePriority::Background);
     checkInfo(torrent.hash, net::ScrapePriority::Background);
 }

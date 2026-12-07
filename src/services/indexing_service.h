@@ -63,8 +63,8 @@ public:
     // multi-row write per batch. `torrents` should be at most a few hundred
     // entries — Manticore caps an IN() lookup at max_matches rows.
     //
-    // It deliberately does NOT emit torrentIndexed: that signal starts a tracker
-    // scrape per torrent, which is right for a trickle of crawled torrents and
+    // It deliberately does NOT emit per-row indexing or scrape signals: a tracker
+    // scrape per torrent is right for a trickle of crawled torrents and
     // catastrophic for a million imported ones. Listeners that care about mass
     // imports watch the repository's statisticsChanged instead.
     //

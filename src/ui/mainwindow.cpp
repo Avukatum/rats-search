@@ -1431,6 +1431,14 @@ void MainWindow::onTabChanged(int index)
         // Any of the torrent-table / activity tabs: restore its remembered
         // selection.
         selectedTorrent = tabSelection_.value(currentWidget);
+        if (selectedTorrent.isValid() && app_->torrents()) {
+            if (const auto stored = app_->torrents()->get(selectedTorrent.hash, false)) {
+                if (stored->seeders >= 0) selectedTorrent.seeders = stored->seeders;
+                if (stored->leechers >= 0) selectedTorrent.leechers = stored->leechers;
+                if (stored->completed >= 0) selectedTorrent.completed = stored->completed;
+            }
+        }
+        if (selectedTorrent.isValid() && app_->trackers()) app_->trackers()->applyRecentCounts(selectedTorrent);
     }
 
     if (selectedTorrent.isValid()) {

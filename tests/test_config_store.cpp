@@ -29,6 +29,7 @@ private slots:
     void saveThenLoad_roundTrips();
     void bep33_defaultsAndRoundTrips();
     void forkDefaultsAndExplicitSettings();
+    void independentImportAndInfoSettings();
 
 private:
     QTemporaryDir* dir_ = nullptr;
@@ -84,11 +85,11 @@ void TestConfigStore::unchangedValue_doesNotEmit()
 void TestConfigStore::fromJson_emitsOneBatchedSignal()
 {
     QSignalSpy spy(config_, &ConfigStore::configChanged);
-    const QStringList changed = config_->fromJson(QJsonObject { { "trackers", false }, { "restApi", true } });
+    const QStringList changed = config_->fromJson(QJsonObject { { "trackers", true }, { "restApi", true } });
 
     QCOMPARE(spy.count(), 1); // batched, not one per key
     QCOMPARE(changed.size(), 2);
-    QVERIFY(!config_->trackersEnabled());
+    QVERIFY(config_->trackersEnabled());
     QVERIFY(config_->restApiEnabled());
 }
 
@@ -184,6 +185,8 @@ void TestConfigStore::saveThenLoad_roundTrips()
 void TestConfigStore::bep33_defaultsAndRoundTrips()
 {
     QVERIFY(config_->bep33Enabled());
+    QVERIFY(!config_->trackersEnabled());
+    config_->setTrackersEnabled(true);
     QSignalSpy spy(config_, &ConfigStore::configChanged);
     config_->setBep33Enabled(false);
     QCOMPARE(spy.count(), 1);
@@ -207,6 +210,25 @@ void TestConfigStore::forkDefaultsAndExplicitSettings()
     QVERIFY(reloaded.load());
     QCOMPARE(reloaded.language(), QStringLiteral("en"));
     QVERIFY(reloaded.checkUpdatesOnStartup());
+}
+
+void TestConfigStore::independentImportAndInfoSettings()
+{
+    QVERIFY(config_->trackerInfoEnabled());
+    QVERIFY(config_->peerFeedEnabled());
+    QVERIFY(config_->peerAnnouncementsEnabled());
+    config_->setTrackerInfoEnabled(false);
+    config_->setPeerFeedEnabled(false);
+    config_->setPeerAnnouncementsEnabled(false);
+    config_->setTrackersEnabled(true);
+    QVERIFY(config_->save());
+    ConfigStore reloaded(path_);
+    QVERIFY(reloaded.load());
+    QVERIFY(reloaded.trackersEnabled());
+    QVERIFY(reloaded.bep33Enabled());
+    QVERIFY(!reloaded.trackerInfoEnabled());
+    QVERIFY(!reloaded.peerFeedEnabled());
+    QVERIFY(!reloaded.peerAnnouncementsEnabled());
 }
 
 QTEST_MAIN(TestConfigStore)

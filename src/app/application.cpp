@@ -221,8 +221,10 @@ void Application::wireSignals()
     d_->crawler->setKnownHashFilter([this](const QString& hash) { return d_->torrents->exists(hash); });
 
     // A freshly indexed torrent triggers tracker scrapes.
-    connect(d_->indexing.get(), &service::IndexingService::torrentIndexedForScrape, d_->trackers.get(),
+    connect(d_->indexing.get(), &service::IndexingService::torrentIndexed, d_->trackers.get(),
         &service::TrackerService::onTorrentIndexed);
+    connect(d_->indexing.get(), &service::IndexingService::torrentIndexedForScrape, d_->trackers.get(),
+        &service::TrackerService::onTorrentIndexedForScrape);
 
     // Keep our advertised peer stats in sync with the database totals.
     connect(d_->torrents.get(), &data::TorrentRepository::statisticsChanged, d_->peers.get(),

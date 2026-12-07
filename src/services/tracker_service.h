@@ -61,8 +61,9 @@ signals:
     void countsUpdated(const QString& hash, int seeders, int leechers, int completed);
 
 public slots:
-    // Wire to IndexingService::torrentIndexed.
+    // Carry cached counts to every newly indexed row, but schedule only eligible sources.
     void onTorrentIndexed(const domain::Torrent& torrent);
+    void onTorrentIndexedForScrape(const domain::Torrent& torrent);
 
 private slots:
     void onCountsScraped(const QString& hash, int seeders, int leechers, int completed);
