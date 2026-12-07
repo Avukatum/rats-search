@@ -48,8 +48,12 @@ public:
     // Each returns whether a scrape is now running or queued for the hash —
     // false when scraping is disabled or the hash was checked recently. For
     // checkInfo(), true means infoChecked() follows.
-    bool checkCounts(const QString& hash, net::ScrapePriority priority = net::ScrapePriority::Interactive);
-    bool checkInfo(const QString& hash, net::ScrapePriority priority = net::ScrapePriority::Interactive);
+    bool checkCounts(const QString& hash, net::ScrapePriority priority = net::ScrapePriority::Interactive, bool force = false);
+    bool checkInfo(const QString& hash, net::ScrapePriority priority = net::ScrapePriority::Interactive, bool force = false);
+    bool countsEnabled() const { return countEnabled_ || bep33Enabled_; }
+    bool infoEnabled() const { return infoEnabled_; }
+    // Non-local website results stay in bounded memory, never insert a torrent.
+    void applyRecentInfo(domain::Torrent& torrent) const;
     // Apply a recent result to a remote search hit even if no local row exists.
     void applyRecentCounts(domain::Torrent& torrent) const;
 
@@ -57,6 +61,9 @@ signals:
     // A website-info scrape for `hash` ended, found or not. Anything it found is
     // already in the repository (and announced by its torrentUpdated) by then.
     void infoChecked(const QString& hash);
+    void countsChecked(const QString& hash, bool found);
+    void infoResultChecked(const QString& hash, bool found);
+    void remoteInfoUpdated(const QString& hash, const QJsonObject& info);
     // Unlike repository::torrentUpdated, this also fires for non-local hits.
     void countsUpdated(const QString& hash, int seeders, int leechers, int completed);
 
@@ -78,6 +85,7 @@ private:
     };
     const RecentCounts* recentCounts(const QString& hash) const;
     QCache<QString, RecentCounts> recentCounts_{1024};
+    QCache<QString, QJsonObject> recentRemoteInfo_{128};
     net::SwarmScraper* swarmScraper_;
     net::TrackerSiteScraper* siteScraper_;
     data::TorrentRepository* repository_;

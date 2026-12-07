@@ -138,7 +138,7 @@ void SwarmScraper::stop()
 // Public Methods
 // ============================================================================
 
-bool SwarmScraper::requestScrape(const QString& infoHash, ScrapePriority priority)
+bool SwarmScraper::requestScrape(const QString& infoHash, ScrapePriority priority, bool force)
 {
     if (stopping_.load()) {
         return false; // shutting down — accept no new work
@@ -152,7 +152,7 @@ bool SwarmScraper::requestScrape(const QString& infoHash, ScrapePriority priorit
     if (!trackerChecksEnabled_ && !bep33Enabled_)
         return false;
 
-    switch (queue_.submit(infoHash, priority)) {
+    switch (queue_.submit(infoHash, priority, QDateTime::currentDateTimeUtc(), force)) {
     case ScrapeQueue::Outcome::Started:
         startScrape(infoHash);
         return true;
@@ -283,6 +283,7 @@ void SwarmScraper::onScrapeFinished(const QString& infoHash, bool success, int s
     if (success) {
         emit scraped(infoHash, seeders, leechers, completed);
     }
+    emit finished(infoHash, success && (seeders >= 0 || leechers >= 0 || completed >= 0));
 
     if (!stopping_.load()) {
         for (const QString& hash : next) {

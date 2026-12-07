@@ -41,7 +41,7 @@ public:
     // later on this object's thread. Returns whether a scrape is now running or
     // queued for the hash — false when it was answered recently (cooldown), is
     // invalid, or the scraper is stopping.
-    bool requestScrape(const QString& infoHash, ScrapePriority priority = ScrapePriority::Background);
+    bool requestScrape(const QString& infoHash, ScrapePriority priority = ScrapePriority::Background, bool force = false);
 
     // Stop scraping: reject any further requests, drop the queue, and wait for
     // in-flight announces to drain so no thread-pool task outlives this object
@@ -60,6 +60,8 @@ signals:
     // Emitted once, on success, with the best swarm counts seen across the
     // torrent's trackers. Not emitted when every tracker fails.
     void scraped(const QString& infoHash, int seeders, int leechers, int completed);
+    // Emitted after the result (including failures) for interactive/batch progress.
+    void finished(const QString& infoHash, bool found);
 
 private:
     // Fan out to every default tracker, keep the best successful result, then

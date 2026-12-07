@@ -332,6 +332,15 @@ or they will be added automatically when you create or import a torrent.</source
 </context>
 <context>
     <name>MainWindow</name>
+    <message><source>Refresh data (mod)</source><translation>Обновить данные (mod)</translation></message>
+    <message><source>Stopping (%1/%2)</source><translation>Остановка (%1/%2)</translation></message>
+    <message><source>Stop refresh (%1/%2)</source><translation>Остановить (%1/%2)</translation></message>
+    <message><source>Data received: %1; no data: %2; skipped: %3. Already submitted requests finish normally.</source><translation>Получены данные: %1; нет данных: %2; пропущено: %3. Уже отправленные запросы завершатся штатно.</translation></message>
+    <message><source>Refresh only loaded torrents in this tab, using enabled statistics and website-info sources.</source><translation>Обновляет только загруженные раздачи этой вкладки, используя включённые источники статистики и сведений.</translation></message>
+    <message><source>Enable at least one statistics or website-info source in Settings.</source><translation>Включите хотя бы один источник статистики или получения сведений в настройках.</translation></message>
+    <message><source>No loaded torrents to refresh.</source><translation>Нет загруженных раздач для обновления.</translation></message>
+    <message><source>Refresh finished: %1/%2; data received: %3; no data: %4; skipped: %5.</source><translation>Обновление завершено: %1/%2; получены данные: %3; нет данных: %4; пропущено: %5.</translation></message>
+    <message><source>Refresh stopped. </source><translation>Обновление остановлено. </translation></message>
     <message><source>Rats P2P: Disabled</source><translation>Rats P2P: отключён</translation></message>
     <message>
         <location filename="../src/ui/mainwindow.cpp" line="118"/>

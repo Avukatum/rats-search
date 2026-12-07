@@ -56,7 +56,7 @@ public:
     explicit ScrapeQueue(const Limits& limits);
 
     Outcome submit(
-        const QString& hash, ScrapePriority priority, const QDateTime& now = QDateTime::currentDateTimeUtc());
+        const QString& hash, ScrapePriority priority, const QDateTime& now = QDateTime::currentDateTimeUtc(), bool force = false);
 
     // Release `hash`'s slot and start its quiet period (`succeeded` picks which
     // one). Returns the queued hashes that now hold a slot — the caller launches
@@ -72,7 +72,7 @@ public:
 
 private:
     bool hasFreeSlot(ScrapePriority priority) const;
-    bool isQuiet(const QString& hash, const QDateTime& now) const;
+    bool isQuiet(const QString& hash, const QDateTime& now, bool force) const;
     void pruneQuietPeriods(const QDateTime& now);
 
     static constexpr int kPruneIntervalSecs = 60;
@@ -82,6 +82,7 @@ private:
     QList<QString> interactive_;
     QList<QString> background_;
     QHash<QString, QDateTime> quietUntil_; // hash -> earliest next scrape
+    QHash<QString, QDateTime> manualQuietUntil_; // forced requests still respect retrySecs
     QDateTime nextPrune_;
 };
 

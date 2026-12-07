@@ -124,6 +124,20 @@ private slots:
         QCOMPARE(q.submit(hash(1), ScrapePriority::Interactive, t0.addSecs(60)), Outcome::Started);
     }
 
+    void forceRefreshStillRespectsRetryInterval()
+    {
+        ScrapeQueue q(limits());
+        QCOMPARE(q.submit(hash(1), ScrapePriority::Background, t0), Outcome::Started);
+        QCOMPARE(q.submit(hash(1), ScrapePriority::Interactive, t0, true), Outcome::Running);
+        q.finish(hash(1), true, t0);
+        QCOMPARE(q.submit(hash(1), ScrapePriority::Interactive, t0.addSecs(59), true), Outcome::CoolingDown);
+        QCOMPARE(q.submit(hash(1), ScrapePriority::Interactive, t0.addSecs(60)), Outcome::CoolingDown);
+        QCOMPARE(q.submit(hash(1), ScrapePriority::Interactive, t0.addSecs(60), true), Outcome::Started);
+        q.finish(hash(1), false, t0.addSecs(60));
+        QCOMPARE(q.submit(hash(1), ScrapePriority::Interactive, t0.addSecs(119), true), Outcome::CoolingDown);
+        QCOMPARE(q.submit(hash(1), ScrapePriority::Interactive, t0.addSecs(120), true), Outcome::Started);
+    }
+
     void clearDropsQueueButKeepsRunning()
     {
         ScrapeQueue q(limits());

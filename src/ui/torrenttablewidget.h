@@ -3,6 +3,7 @@
 
 #include "domain/torrent.h"
 #include <QVector>
+#include <QStringList>
 #include <QWidget>
 
 class QHeaderView;
@@ -45,6 +46,7 @@ public:
      * @brief Currently selected torrent (invalid Torrent if none selected).
      */
     rats::domain::Torrent selectedTorrent() const;
+    QStringList loadedHashes() const;
 
     /**
      * @brief The table's column header, so the owner can persist column widths.

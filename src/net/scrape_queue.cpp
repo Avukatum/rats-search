@@ -4,7 +4,7 @@ namespace rats::net {
 
 ScrapeQueue::ScrapeQueue(const Limits& limits) : limits_(limits) { }
 
-ScrapeQueue::Outcome ScrapeQueue::submit(const QString& hash, ScrapePriority priority, const QDateTime& now)
+ScrapeQueue::Outcome ScrapeQueue::submit(const QString& hash, ScrapePriority priority, const QDateTime& now, bool force)
 {
     if (running_.contains(hash))
         return Outcome::Running;
@@ -13,7 +13,7 @@ ScrapeQueue::Outcome ScrapeQueue::submit(const QString& hash, ScrapePriority pri
     if (interactive_.contains(hash) || (!interactive && background_.contains(hash)))
         return Outcome::Queued;
 
-    if (isQuiet(hash, now))
+    if (isQuiet(hash, now, force && interactive))
         return Outcome::CoolingDown;
 
     // Promotion: the background entry, if any, is superseded by this request.
@@ -37,8 +37,10 @@ ScrapeQueue::Outcome ScrapeQueue::submit(const QString& hash, ScrapePriority pri
 
 QStringList ScrapeQueue::finish(const QString& hash, bool succeeded, const QDateTime& now)
 {
-    if (running_.remove(hash))
+    if (running_.remove(hash)) {
         quietUntil_.insert(hash, now.addSecs(succeeded ? limits_.cooldownSecs : limits_.retrySecs));
+        manualQuietUntil_.insert(hash, now.addSecs(limits_.retrySecs));
+    }
     pruneQuietPeriods(now);
 
     QStringList started;
@@ -67,10 +69,11 @@ bool ScrapeQueue::hasFreeSlot(ScrapePriority priority) const
     return running_.size() < capacity;
 }
 
-bool ScrapeQueue::isQuiet(const QString& hash, const QDateTime& now) const
+bool ScrapeQueue::isQuiet(const QString& hash, const QDateTime& now, bool force) const
 {
-    const auto it = quietUntil_.constFind(hash);
-    return it != quietUntil_.constEnd() && now < it.value();
+    const auto& periods = force ? manualQuietUntil_ : quietUntil_;
+    const auto it = periods.constFind(hash);
+    return it != periods.constEnd() && now < it.value();
 }
 
 void ScrapeQueue::pruneQuietPeriods(const QDateTime& now)
@@ -79,12 +82,14 @@ void ScrapeQueue::pruneQuietPeriods(const QDateTime& now)
         return;
     nextPrune_ = now.addSecs(kPruneIntervalSecs);
 
-    for (auto it = quietUntil_.begin(); it != quietUntil_.end();) {
-        if (now >= it.value())
-            it = quietUntil_.erase(it);
-        else
-            ++it;
-    }
+    auto prune = [&now](auto& periods) {
+        for (auto it = periods.begin(); it != periods.end();) {
+            if (now >= it.value()) it = periods.erase(it);
+            else ++it;
+        }
+    };
+    prune(quietUntil_);
+    prune(manualQuietUntil_);
 }
 
 } // namespace rats::net

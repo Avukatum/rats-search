@@ -80,6 +80,7 @@
 #include <QRegularExpression>
 #include <QResizeEvent>
 #include <QSettings>
+#include <QSet>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QStandardPaths>
@@ -322,6 +323,11 @@ void MainWindow::setupUi()
 
     favoritesWidget = new FavoritesWidget(this);
     tabWidget->addTab(favoritesWidget, tr("⭐ Favorites"));
+
+    refreshDataButton_ = new QPushButton(tr("Refresh data (mod)"), tabWidget);
+    tabWidget->setCornerWidget(refreshDataButton_, Qt::TopRightCorner);
+    connect(refreshDataButton_, &QPushButton::clicked, this, &MainWindow::onRefreshDataClicked);
+    updateRefreshButton();
 
     mainSplitter->addWidget(tabWidget);
 
@@ -586,6 +592,12 @@ void MainWindow::connectSearchSignals()
 void MainWindow::connectTabSignals()
 {
     connect(tabWidget, &QTabWidget::currentChanged, this, &MainWindow::onTabChanged);
+    if (auto* trackers = app_->trackers()) {
+        connect(trackers, &rats::service::TrackerService::countsChecked, this,
+            [this](const QString& hash, bool found) { onRefreshPartFinished(hash, true, found); }, Qt::QueuedConnection);
+        connect(trackers, &rats::service::TrackerService::infoResultChecked, this,
+            [this](const QString& hash, bool found) { onRefreshPartFinished(hash, false, found); }, Qt::QueuedConnection);
+    }
 
     // Every torrent-table / activity tab exposes the same three signals (payload
     // is rats::domain::Torrent). Selecting shows the details panel and remembers
@@ -1407,9 +1419,134 @@ void MainWindow::onSortOrderChanged(int index)
         performSearch(currentSearchQuery_);
 }
 
+void MainWindow::updateRefreshButton()
+{
+    if (!refreshDataButton_ || !tabWidget) return;
+    const auto* tab = tabWidget->currentWidget();
+    const bool eligible = tab && tab != activityWidget && tab != downloadsWidget;
+    refreshDataButton_->setVisible(eligible || refreshRunning_);
+    if (refreshRunning_) {
+        refreshDataButton_->setText((refreshCancelled_ ? tr("Stopping (%1/%2)") : tr("Stop refresh (%1/%2)"))
+            .arg(refreshDone_).arg(refreshHashes_.size()));
+        refreshDataButton_->setEnabled(!refreshCancelled_);
+        refreshDataButton_->setToolTip(tr("Data received: %1; no data: %2; skipped: %3. Already submitted requests finish normally.")
+            .arg(refreshFound_).arg(refreshNoData_).arg(refreshSkipped_));
+    } else {
+        refreshDataButton_->setText(tr("Refresh data (mod)"));
+        refreshDataButton_->setEnabled(true);
+        const QString hint = tr("Refresh only loaded torrents in this tab, using enabled statistics and website-info sources.");
+        refreshDataButton_->setToolTip(refreshSummary_.isEmpty() ? hint : hint + QLatin1Char('\n') + refreshSummary_);
+    }
+}
+
+void MainWindow::onRefreshDataClicked()
+{
+    if (refreshRunning_) {
+        refreshCancelled_ = true;
+        refreshNext_ = static_cast<int>(refreshHashes_.size());
+        updateRefreshButton();
+        if (refreshPending_.isEmpty()) finishRefreshData();
+        return;
+    }
+    auto* trackers = app_->trackers();
+    if (!trackers || (!trackers->countsEnabled() && !trackers->infoEnabled())) {
+        QMessageBox::information(this, tr("Refresh data (mod)"), tr("Enable at least one statistics or website-info source in Settings."));
+        return;
+    }
+
+    QStringList hashes;
+    auto* tab = tabWidget->currentWidget();
+    if (tab == resultsTableView->parentWidget()) {
+        for (int i = 0; i < searchResultModel->rowCount(); ++i)
+            hashes.append(searchResultModel->getTorrent(i).hash);
+    } else if (tab == topTorrentsWidget) hashes = topTorrentsWidget->loadedHashes();
+    else if (tab == feedWidget) hashes = feedWidget->loadedHashes();
+    else if (tab == favoritesWidget) hashes = favoritesWidget->loadedHashes();
+    else return;
+
+    // Snapshot the loaded rows, not the database or the current viewport.
+    // Sorting and further search results do not alter this batch.
+    refreshHashes_.clear();
+    QSet<QString> seen;
+    for (const auto& value : hashes) {
+        const QString hash = value.toLower();
+        if (hash.size() != 40 || seen.contains(hash)) continue;
+        seen.insert(hash);
+        refreshHashes_.append(hash);
+    }
+    if (refreshHashes_.isEmpty()) {
+        showStatusMessage(tr("No loaded torrents to refresh."), 4000);
+        return;
+    }
+    refreshPending_.clear();
+    refreshNext_ = refreshDone_ = refreshFound_ = refreshNoData_ = refreshSkipped_ = 0;
+    refreshCancelled_ = false;
+    refreshRunning_ = true;
+    updateRefreshButton();
+    pumpRefreshData();
+}
+
+void MainWindow::pumpRefreshData()
+{
+    if (!refreshRunning_) return;
+    auto* trackers = app_->trackers();
+    // Only two hashes submitted at once; no unbounded interactive queue. Limit
+    // synchronous skips per tick so thousands of recently checked rows cannot
+    // freeze the UI. Completion signals schedule the next round.
+    int budget = 32;
+    while (!refreshCancelled_ && trackers && refreshPending_.size() < 2
+           && refreshNext_ < refreshHashes_.size() && budget-- > 0) {
+        const QString hash = refreshHashes_.at(refreshNext_++);
+        RefreshState state;
+        using rats::net::ScrapePriority;
+        state.counts = trackers->checkCounts(hash, ScrapePriority::Interactive, true);
+        state.info = trackers->checkInfo(hash, ScrapePriority::Interactive, true);
+        if (state.counts || state.info) refreshPending_.insert(hash, state);
+        else { ++refreshDone_; ++refreshSkipped_; }
+    }
+    updateRefreshButton();
+    if (refreshPending_.isEmpty() && (refreshCancelled_ || refreshNext_ >= refreshHashes_.size() || !trackers)) {
+        finishRefreshData();
+    } else if (!refreshCancelled_ && refreshPending_.size() < 2 && refreshNext_ < refreshHashes_.size()) {
+        QTimer::singleShot(0, this, &MainWindow::pumpRefreshData);
+    }
+}
+
+void MainWindow::onRefreshPartFinished(const QString& hash, bool counts, bool found)
+{
+    auto it = refreshPending_.find(hash.toLower());
+    if (!refreshRunning_ || it == refreshPending_.end()) return;
+    bool& pending = counts ? it->counts : it->info;
+    if (!pending) return;
+    pending = false;
+    it->found = it->found || found;
+    if (it->counts || it->info) return;
+    ++refreshDone_;
+    if (it->found) ++refreshFound_;
+    else ++refreshNoData_;
+    refreshPending_.erase(it);
+    updateRefreshButton();
+    QTimer::singleShot(0, this, &MainWindow::pumpRefreshData);
+}
+
+void MainWindow::finishRefreshData()
+{
+    if (!refreshRunning_) return;
+    refreshSummary_ = tr("Refresh finished: %1/%2; data received: %3; no data: %4; skipped: %5.")
+        .arg(refreshDone_).arg(refreshHashes_.size()).arg(refreshFound_).arg(refreshNoData_).arg(refreshSkipped_);
+    if (refreshCancelled_) refreshSummary_ = tr("Refresh stopped. ") + refreshSummary_;
+    refreshRunning_ = false;
+    refreshPending_.clear();
+    refreshHashes_.clear();
+    updateRefreshButton();
+    showStatusMessage(refreshSummary_, 8000);
+    qInfo() << "[Refresh]" << refreshSummary_;
+}
+
 void MainWindow::onTabChanged(int index)
 {
     Q_UNUSED(index);
+    updateRefreshButton();
 
     QWidget* currentWidget = tabWidget->currentWidget();
     if (!currentWidget)

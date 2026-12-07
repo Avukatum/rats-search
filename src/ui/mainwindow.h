@@ -4,6 +4,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QHash>
+#include <QStringList>
 #include <QJsonObject>
 #include <QLabel>
 #include <QMainWindow>
@@ -112,6 +113,11 @@ private slots:
 
 private:
     void setupUi();
+    void onRefreshDataClicked();
+    void updateRefreshButton();
+    void pumpRefreshData();
+    void onRefreshPartFinished(const QString& hash, bool counts, bool found);
+    void finishRefreshData();
     void setupMenuBar();
     void setupStatusBar();
     void wireWidgets(); // hand app_ to every tab/panel
@@ -227,6 +233,18 @@ private:
     SearchFilters filtersOnOpen_;
     QTableView* resultsTableView = nullptr;
     QTabWidget* tabWidget = nullptr;
+    QPushButton* refreshDataButton_ = nullptr;
+    QStringList refreshHashes_;
+    struct RefreshState { bool counts = false; bool info = false; bool found = false; };
+    QHash<QString, RefreshState> refreshPending_;
+    bool refreshRunning_ = false;
+    bool refreshCancelled_ = false;
+    int refreshNext_ = 0;
+    int refreshDone_ = 0;
+    int refreshFound_ = 0;
+    int refreshNoData_ = 0;
+    int refreshSkipped_ = 0;
+    QString refreshSummary_;
     QSplitter* mainSplitter = nullptr; // Horizontal: tabs + details
     QSplitter* verticalSplitter = nullptr; // Vertical: main content + files panel
     // Last sizes the user dragged the splitters to, persisted by saveSettings().

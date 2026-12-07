@@ -13,6 +13,8 @@ TrackerService::TrackerService(net::SwarmScraper* swarmScraper, net::TrackerSite
     connect(swarmScraper_, &net::SwarmScraper::scraped, this, &TrackerService::onCountsScraped);
     connect(siteScraper_, &net::TrackerSiteScraper::scraped, this, &TrackerService::onInfoScraped);
     connect(siteScraper_, &net::TrackerSiteScraper::finished, this, &TrackerService::infoChecked);
+    connect(swarmScraper_, &net::SwarmScraper::finished, this, &TrackerService::countsChecked);
+    connect(siteScraper_, &net::TrackerSiteScraper::resultFinished, this, &TrackerService::infoResultChecked);
 }
 
 void TrackerService::setCountScrapingEnabled(bool enabled)
@@ -43,14 +45,14 @@ void TrackerService::stop()
     siteScraper_->stop();
 }
 
-bool TrackerService::checkCounts(const QString& hash, net::ScrapePriority priority)
+bool TrackerService::checkCounts(const QString& hash, net::ScrapePriority priority, bool force)
 {
-    return (countEnabled_ || bep33Enabled_) && swarmScraper_->requestScrape(hash, priority);
+    return (countEnabled_ || bep33Enabled_) && swarmScraper_->requestScrape(hash.toLower(), priority, force);
 }
 
-bool TrackerService::checkInfo(const QString& hash, net::ScrapePriority priority)
+bool TrackerService::checkInfo(const QString& hash, net::ScrapePriority priority, bool force)
 {
-    return infoEnabled_ && siteScraper_->scrape(hash, priority);
+    return infoEnabled_ && siteScraper_->scrape(hash.toLower(), priority, force);
 }
 
 void TrackerService::onTorrentIndexed(const domain::Torrent& torrent)
@@ -101,7 +103,25 @@ void TrackerService::onCountsScraped(const QString& hash, int seeders, int leech
 
 void TrackerService::onInfoScraped(const QString& hash, const QJsonObject& info)
 {
-    repository_->mergeInfo(hash, info);
+    const QString key = hash.toLower();
+    if (repository_->mergeInfo(hash, info)) {
+        recentRemoteInfo_.remove(key);
+        return;
+    }
+    auto* merged = new QJsonObject;
+    if (const auto* previous = recentRemoteInfo_.object(key)) *merged = *previous;
+    for (auto it = info.constBegin(); it != info.constEnd(); ++it)
+        (*merged)[it.key()] = it.value();
+    const auto snapshot = *merged;
+    recentRemoteInfo_.insert(key, merged);
+    emit remoteInfoUpdated(hash, snapshot);
+}
+
+void TrackerService::applyRecentInfo(domain::Torrent& torrent) const
+{
+    if (const auto* info = recentRemoteInfo_.object(torrent.hash.toLower()))
+        for (auto it = info->constBegin(); it != info->constEnd(); ++it)
+            torrent.info[it.key()] = it.value();
 }
 
 } // namespace rats::service

@@ -101,6 +101,14 @@ rats::domain::Torrent TorrentTableWidget::selectedTorrent() const
     return rats::domain::Torrent();
 }
 
+QStringList TorrentTableWidget::loadedHashes() const
+{
+    QStringList hashes;
+    for (int i = 0; i < model_->rowCount(); ++i)
+        hashes.append(model_->getTorrent(i).hash);
+    return hashes;
+}
+
 QHeaderView* TorrentTableWidget::columnHeader() const
 {
     return tableView_->horizontalHeader();

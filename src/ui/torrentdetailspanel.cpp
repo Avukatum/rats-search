@@ -419,6 +419,13 @@ void TorrentDetailsPanel::setApplication(rats::app::Application* app)
     if (auto* trackers = app_->trackers()) {
         connect(
             trackers, &rats::service::TrackerService::infoChecked, this, &TorrentDetailsPanel::onTrackerInfoChecked);
+        connect(trackers, &rats::service::TrackerService::remoteInfoUpdated, this,
+            [this](const QString& hash, const QJsonObject& info) {
+                if (hash.compare(currentHash_, Qt::CaseInsensitive) != 0) return;
+                for (auto it = info.constBegin(); it != info.constEnd(); ++it)
+                    currentTorrent_.info[it.key()] = it.value();
+                if (hasTrackerInfo(currentTorrent_.info)) updateTrackerInfoDisplay(currentTorrent_.info);
+            });
         connect(trackers, &rats::service::TrackerService::countsUpdated, this,
             [this](const QString& hash, int seeders, int leechers, int completed) {
                 if (hash.compare(currentHash_, Qt::CaseInsensitive) == 0)
@@ -434,8 +441,10 @@ void TorrentDetailsPanel::setTorrent(const rats::domain::Torrent& torrent)
 {
     currentTorrent_ = torrent;
     currentHash_ = torrent.hash;
-    if (app_ && app_->trackers())
+    if (app_ && app_->trackers()) {
         app_->trackers()->applyRecentCounts(currentTorrent_);
+        app_->trackers()->applyRecentInfo(currentTorrent_);
+    }
 
     // Check voted status from the voting service (distributed store).
     hasVoted_ = (app_ && app_->voting()) ? app_->voting()->hasVoted(torrent.hash) : false;
@@ -491,8 +500,8 @@ void TorrentDetailsPanel::setTorrent(const rats::domain::Torrent& torrent)
     }
 
     // Show existing tracker info from database if available
-    if (hasTrackerInfo(torrent.info)) {
-        updateTrackerInfoDisplay(torrent.info);
+    if (hasTrackerInfo(currentTorrent_.info)) {
+        updateTrackerInfoDisplay(currentTorrent_.info);
     } else {
         // Reset tracker info UI
         trackerInfoWidget_->hide();
@@ -834,7 +843,7 @@ bool TorrentDetailsPanel::hasTrackerInfo(const QJsonObject& info)
 
 void TorrentDetailsPanel::onTrackerInfoChecked(const QString& hash)
 {
-    if (hash != currentHash_) {
+    if (hash.compare(currentHash_, Qt::CaseInsensitive) != 0) {
         return;
     }
     trackerInfoLoadingLabel_->hide();
@@ -861,8 +870,9 @@ void TorrentDetailsPanel::onTorrentUpdated(const QString& hash)
     // update leaves the loading indicator alone: the website scrape may still be
     // running, and onTrackerInfoChecked() is what ends the wait.
     currentTorrent_.info = updated->info;
-    if (hasTrackerInfo(updated->info)) {
-        updateTrackerInfoDisplay(updated->info);
+    if (app_->trackers()) app_->trackers()->applyRecentInfo(currentTorrent_);
+    if (hasTrackerInfo(currentTorrent_.info)) {
+        updateTrackerInfoDisplay(currentTorrent_.info);
     }
 }
 

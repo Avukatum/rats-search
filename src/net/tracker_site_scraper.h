@@ -55,7 +55,7 @@ public:
     // dropped from a full backlog). False when the hash was scraped recently, is
     // invalid, or the scraper is stopping. Whether scraping happens at all is
     // decided by the caller (TrackerService).
-    bool scrape(const QString& infoHash, ScrapePriority priority = ScrapePriority::Background);
+    bool scrape(const QString& infoHash, ScrapePriority priority = ScrapePriority::Background, bool force = false);
 
     // Stop scraping: reject further scrape() calls and abort every in-flight
     // network request so shutdown is not held up waiting on tracker websites.
@@ -78,6 +78,7 @@ signals:
     // Emitted after every scrape, found or not (after scraped() when found), so
     // whoever is waiting on the hash can stop waiting.
     void finished(const QString& infoHash);
+    void resultFinished(const QString& infoHash, bool found);
 
 private:
     void startScrape(const QString& infoHash);

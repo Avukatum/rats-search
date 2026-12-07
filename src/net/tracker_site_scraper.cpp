@@ -62,13 +62,13 @@ void TrackerSiteScraper::stop()
     }
 }
 
-bool TrackerSiteScraper::scrape(const QString& infoHash, ScrapePriority priority)
+bool TrackerSiteScraper::scrape(const QString& infoHash, ScrapePriority priority, bool force)
 {
     if (stopping_ || infoHash.length() != kInfoHashHexLength) {
         return false;
     }
 
-    switch (queue_.submit(infoHash, priority)) {
+    switch (queue_.submit(infoHash, priority, QDateTime::currentDateTimeUtc(), force)) {
     case ScrapeQueue::Outcome::Started:
         startScrape(infoHash);
         return true;
@@ -444,6 +444,7 @@ void TrackerSiteScraper::onStrategyComplete(const QString& hash, const TrackerSi
         emit scraped(hash, merged);
     }
     emit finished(hash);
+    emit resultFinished(hash, !merged.isEmpty());
 }
 
 void TrackerSiteScraper::onStrategyFailed(const QString& hash)
