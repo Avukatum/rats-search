@@ -106,6 +106,9 @@ private:
     QCheckBox* indexerCheck_;
     QCheckBox* bep33Check_;
     QCheckBox* trackersCheck_;
+    QCheckBox* trackerInfoCheck_;
+    QCheckBox* peerFeedCheck_;
+    QCheckBox* peerAnnouncementsCheck_;
 
     // Performance settings
     QSpinBox* walkIntervalSpin_;

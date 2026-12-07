@@ -170,7 +170,7 @@ void Application::applyConfig()
     d_->trackers->setCountScrapingEnabled(c->trackersEnabled());
     d_->trackers->setBep33Enabled(c->bep33Enabled());
     d_->crawler->setBep33Enabled(c->bep33Enabled());
-    d_->trackers->setInfoScrapingEnabled(c->trackersEnabled());
+    d_->trackers->setInfoScrapingEnabled(c->trackerInfoEnabled());
     d_->replication->setEnabled(c->p2pReplication());
     // One value drives both: what we actually do when asked, and what we tell
     // peers we would do. They must not disagree, or peers offer us to users who
@@ -221,7 +221,7 @@ void Application::wireSignals()
     d_->crawler->setKnownHashFilter([this](const QString& hash) { return d_->torrents->exists(hash); });
 
     // A freshly indexed torrent triggers tracker scrapes.
-    connect(d_->indexing.get(), &service::IndexingService::torrentIndexed, d_->trackers.get(),
+    connect(d_->indexing.get(), &service::IndexingService::torrentIndexedForScrape, d_->trackers.get(),
         &service::TrackerService::onTorrentIndexed);
 
     // Keep our advertised peer stats in sync with the database totals.

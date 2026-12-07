@@ -111,6 +111,12 @@ public:
 
     bool trackersEnabled() const;
     void setTrackersEnabled(bool enabled);
+    bool trackerInfoEnabled() const;
+    void setTrackerInfoEnabled(bool enabled);
+    bool peerFeedEnabled() const;
+    void setPeerFeedEnabled(bool enabled);
+    bool peerAnnouncementsEnabled() const;
+    void setPeerAnnouncementsEnabled(bool enabled);
 
     bool restApiEnabled() const;
     void setRestApiEnabled(bool enabled);

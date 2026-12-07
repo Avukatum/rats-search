@@ -63,7 +63,7 @@ void ConfigStore::setDefaults()
         { "databaseSharing", true }, { "databaseSnapshotMaxAgeHours", 6 }, { "databaseSnapshotMaxDriftPercent", 10 },
 
         // Indexer
-        { "indexer", true }, { "bep33Enabled", true }, { "trackers", true }, { "restApi", false }, { "upnp", true }, { "holePunch", true },
+        { "indexer", true }, { "bep33Enabled", true }, { "trackers", false }, { "trackerInfo", true }, { "peerFeed", true }, { "peerAnnouncements", true }, { "restApi", false }, { "upnp", true }, { "holePunch", true },
         { "relay", true }, { "relayServe", false },
 
         // Spider
@@ -317,12 +317,19 @@ void ConfigStore::setBep33Enabled(bool enabled)
 
 bool ConfigStore::trackersEnabled() const
 {
-    return config_["trackers"].toBool(true);
+    return config_["trackers"].toBool(false);
 }
 void ConfigStore::setTrackersEnabled(bool enabled)
 {
     setValue("trackers", enabled);
 }
+
+bool ConfigStore::trackerInfoEnabled() const { return config_["trackerInfo"].toBool(true); }
+void ConfigStore::setTrackerInfoEnabled(bool enabled) { setValue("trackerInfo", enabled); }
+bool ConfigStore::peerFeedEnabled() const { return config_["peerFeed"].toBool(true); }
+void ConfigStore::setPeerFeedEnabled(bool enabled) { setValue("peerFeed", enabled); }
+bool ConfigStore::peerAnnouncementsEnabled() const { return config_["peerAnnouncements"].toBool(true); }
+void ConfigStore::setPeerAnnouncementsEnabled(bool enabled) { setValue("peerAnnouncements", enabled); }
 
 bool ConfigStore::restApiEnabled() const
 {

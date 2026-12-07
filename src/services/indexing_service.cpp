@@ -15,7 +15,7 @@ IndexingService::IndexingService(data::TorrentRepository* repository, FilterPoli
 {
 }
 
-IndexingService::Result IndexingService::insert(domain::Torrent torrent)
+IndexingService::Result IndexingService::insert(domain::Torrent torrent, bool checkAutomatically)
 {
     Result result;
 
@@ -86,6 +86,7 @@ IndexingService::Result IndexingService::insert(domain::Torrent torrent)
             << "size:" << (torrent.size / (1024 * 1024)) << "MB files:" << torrent.files;
 
     emit torrentIndexed(torrent);
+    if (checkAutomatically) emit torrentIndexedForScrape(torrent);
     return result;
 }
 

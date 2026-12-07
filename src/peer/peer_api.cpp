@@ -320,6 +320,7 @@ void PeerApi::handleTorrentResponse(const QString& peerId, const QJsonObject& da
 
 void PeerApi::handleFeedResponse(const QString& peerId, const QJsonObject& data)
 {
+    if (!app_->config() || !app_->config()->peerFeedEnabled()) return;
     service::FeedService* feed = app_->feed();
     if (!feed)
         return;
@@ -349,6 +350,7 @@ void PeerApi::handleFeedResponse(const QString& peerId, const QJsonObject& data)
 
 void PeerApi::handleRandomTorrentsResponse(const QString& peerId, const QJsonObject& data)
 {
+    if (!app_->config() || !app_->config()->p2pReplication()) return;
     const QJsonArray torrents = data["torrents"].toArray();
     int inserted = 0;
     for (const QJsonValue& v : torrents) {
@@ -375,6 +377,7 @@ void PeerApi::handleDatabaseProgress(const QString& peerId, const QJsonObject& d
 
 void PeerApi::handleTorrentAnnounce(const QString& peerId, const QJsonObject& data)
 {
+    if (!app_->config() || !app_->config()->peerAnnouncementsEnabled()) return;
     const QString hash = data["info_hash"].toString();
     const QString name = data["name"].toString();
     if (hash.isEmpty() || name.isEmpty())
@@ -412,7 +415,7 @@ void PeerApi::onPeerConnected(const QString& peerId)
     qInfo() << "[PeerApi] peer connected:" << peerId.left(16);
 
     // Pull the peer's feed for P2P feed sync.
-    if (service::FeedService* feed = app_->feed()) {
+    if (service::FeedService* feed = app_->config() && app_->config()->peerFeedEnabled() ? app_->feed() : nullptr) {
         transport->sendMessage(
             peerId, "feed", QJsonObject { { "localSize", feed->size() }, { "localFeedDate", feed->feedDate() } });
     }
@@ -432,7 +435,7 @@ bool PeerApi::insertFromPeer(const QJsonObject& data, bool trackReplication)
     if (torrent.hash.length() != 40)
         return false;
 
-    const service::IndexingService::Result result = app_->indexing()->insert(std::move(torrent));
+    const service::IndexingService::Result result = app_->indexing()->insert(std::move(torrent), /*checkAutomatically*/ false);
     if (!result.success || result.alreadyExists)
         return false;
 

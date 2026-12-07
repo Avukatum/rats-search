@@ -56,7 +56,7 @@ public:
     // Insert `torrent`, running the content classifier first when its content
     // type is unknown. Returns the stored torrent (or the pre-existing one) on
     // success.
-    Result insert(domain::Torrent torrent);
+    Result insert(domain::Torrent torrent, bool checkAutomatically = true);
 
     // Bulk insert for mass sources (database-dump import), same flow as insert()
     // but with the per-row round trips collapsed: one existence query and one
@@ -88,6 +88,7 @@ signals:
     // full stored entity so listeners (tracker checks, UI, replication) need no
     // second lookup.
     void torrentIndexed(const domain::Torrent& torrent);
+    void torrentIndexedForScrape(const domain::Torrent& torrent);
 
 private:
     data::TorrentRepository* repository_;

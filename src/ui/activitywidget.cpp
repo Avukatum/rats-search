@@ -359,7 +359,7 @@ void ActivityWidget::onItemClicked(QListWidgetItem* item)
     if (!item)
         return;
 
-    QString hash = item->data(Qt::UserRole).toString();
+    QString hash = item->data(Qt::UserRole).toString().toLower();
     if (displayedTorrents_.contains(hash)) {
         emit torrentSelected(displayedTorrents_[hash]);
     }
@@ -370,7 +370,7 @@ void ActivityWidget::onItemDoubleClicked(QListWidgetItem* item)
     if (!item)
         return;
 
-    QString hash = item->data(Qt::UserRole).toString();
+    QString hash = item->data(Qt::UserRole).toString().toLower();
     if (displayedTorrents_.contains(hash)) {
         emit torrentDoubleClicked(displayedTorrents_[hash]);
     }
@@ -382,7 +382,7 @@ void ActivityWidget::onContextMenu(const QPoint& pos)
     if (!item)
         return;
 
-    QString hash = item->data(Qt::UserRole).toString();
+    QString hash = item->data(Qt::UserRole).toString().toLower();
     if (!displayedTorrents_.contains(hash))
         return;
     rats::domain::Torrent torrent = displayedTorrents_[hash];

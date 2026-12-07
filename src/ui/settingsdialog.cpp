@@ -292,6 +292,11 @@ QWidget* SettingsDialog::createNetworkTab()
     p2pReplicationServerCheck_->setToolTip(tr("Serve database to other peers"));
     p2pLayout->addRow(p2pReplicationServerCheck_);
 
+    peerFeedCheck_ = new QCheckBox(tr("Receive peer feed"));
+    p2pLayout->addRow(peerFeedCheck_);
+    peerAnnouncementsCheck_ = new QCheckBox(tr("Import incoming torrent announcements"));
+    p2pLayout->addRow(peerAnnouncementsCheck_);
+
     databaseSharingCheck_ = new QCheckBox(tr("Let peers download my whole database"));
     databaseSharingCheck_->setToolTip(
         tr("Answer a peer's request for a full copy of your index. Producing one exports the "
@@ -340,6 +345,8 @@ QWidget* SettingsDialog::createIndexerTab()
     trackersCheck_ = new QCheckBox(tr("Enable tracker checking"));
     trackersCheck_->setToolTip(tr("Check trackers for seeders/leechers info"));
     indexerLayout->addRow(trackersCheck_);
+    trackerInfoCheck_ = new QCheckBox(tr("Enable descriptions and covers"));
+    indexerLayout->addRow(trackerInfoCheck_);
 
     tabLayout->addWidget(indexerGroup);
 
@@ -679,6 +686,9 @@ void SettingsDialog::loadSettings()
     indexerCheck_->setChecked(config_->indexerEnabled());
     bep33Check_->setChecked(config_->bep33Enabled());
     trackersCheck_->setChecked(config_->trackersEnabled());
+    trackerInfoCheck_->setChecked(config_->trackerInfoEnabled());
+    peerFeedCheck_->setChecked(config_->peerFeedEnabled());
+    peerAnnouncementsCheck_->setChecked(config_->peerAnnouncementsEnabled());
     walkIntervalSpin_->setValue(config_->spiderWalkInterval());
 
     // Filters
@@ -768,6 +778,9 @@ void SettingsDialog::saveSettings()
     config_->setIndexerEnabled(indexerCheck_->isChecked());
     config_->setBep33Enabled(bep33Check_->isChecked());
     config_->setTrackersEnabled(trackersCheck_->isChecked());
+    config_->setTrackerInfoEnabled(trackerInfoCheck_->isChecked());
+    config_->setPeerFeedEnabled(peerFeedCheck_->isChecked());
+    config_->setPeerAnnouncementsEnabled(peerAnnouncementsCheck_->isChecked());
     config_->setSpiderWalkInterval(walkIntervalSpin_->value());
 
     // Save Filters
