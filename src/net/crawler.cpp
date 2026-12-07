@@ -141,7 +141,9 @@ void Crawler::stop()
     if (bt) {
         bt->set_spider_mode(false);
     }
-    activeFetches_ = 0;
+    // In-flight callbacks still own their counters.
+    sampleQueue_ = {};
+    queuedSamples_.clear();
 #endif
 
     // Note: we never stop the BitTorrent subsystem here - the transport owns it.
@@ -171,6 +173,15 @@ void Crawler::setKnownHashFilter(KnownHashFilter filter)
     knownHashFilter_ = std::move(filter);
 }
 
+void Crawler::setBep51Enabled(bool enabled)
+{
+    bep51Enabled_ = enabled;
+    if (!enabled) {
+        sampleQueue_ = {};
+        queuedSamples_.clear();
+    }
+}
+
 void Crawler::onSpiderWalk()
 {
     if (!running_) {
@@ -181,7 +192,7 @@ void Crawler::onSpiderWalk()
     // Trigger a spider walk to expand the DHT routing table.
     librats::Bittorrent* bt = bittorrent();
     if (bt) {
-        bt->spider_walk();
+        bt->spider_walk(bep51Enabled_ && sampleQueue_.size() < MAX_SAMPLE_QUEUE / 2);
     }
 #endif
 }
@@ -208,11 +219,23 @@ void Crawler::processMetadataQueue()
         MetadataRequest request;
         {
             std::lock_guard<std::mutex> lock(queueMutex_);
-            if (metadataQueue_.empty()) {
+            if (!metadataQueue_.empty()) {
+                request = metadataQueue_.front();
+                metadataQueue_.pop();
+            } else if (bep51Enabled_ && !sampleQueue_.empty() &&
+                       activeSampleFetches_.load() < MAX_CONCURRENT_SAMPLE_FETCHES) {
+                request = sampleQueue_.front();
+                sampleQueue_.pop();
+                queuedSamples_.erase(request.infoHash);
+                std::lock_guard<std::mutex> hashes(recentHashesMutex_);
+                if (recentHashes_.count(request.infoHash) ||
+                    (knownHashFilter_ && knownHashFilter_(request.infoHash))) continue;
+                recentHashes_.insert(request.infoHash);
+                if (recentHashes_.size() > MAX_RECENT_HASHES)
+                    recentHashes_.erase(recentHashes_.begin(), std::next(recentHashes_.begin(), recentHashes_.size() / 2));
+            } else {
                 break;
             }
-            request = metadataQueue_.front();
-            metadataQueue_.pop();
         }
 
         fetchMetadata(request);
@@ -221,10 +244,28 @@ void Crawler::processMetadataQueue()
 
 void Crawler::onAnnounce(const std::array<uint8_t, 20>& infoHash, const std::string& ip, uint16_t port)
 {
+    if (!running_) return;
     // Convert info-hash to a lower-case hex string.
     QString hashHex;
     for (uint8_t byte : infoHash) {
         hashHex += QString("%1").arg(byte, 2, 16, QChar('0'));
+    }
+
+    // Sampled hashes have no endpoint. Keep a bounded, lower-priority queue.
+    if (port == 0) {
+        if (!bep51Enabled_ || sampleQueue_.size() >= MAX_SAMPLE_QUEUE || queuedSamples_.count(hashHex)) return;
+        {
+            std::lock_guard<std::mutex> lock(recentHashesMutex_);
+            if (recentHashes_.count(hashHex)) return;
+        }
+        if (knownHashFilter_ && knownHashFilter_(hashHex)) return;
+        MetadataRequest request;
+        request.infoHash = hashHex;
+        request.sampled = true;
+        sampleQueue_.push(request);
+        queuedSamples_.insert(hashHex);
+        qDebug() << "BEP51: queued sample" << hashHex.left(16);
+        return;
     }
 
     // De-duplicate: only announce and queue an info-hash the first time we see
@@ -277,6 +318,8 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
     }
 
     activeFetches_++;
+    const bool sampled = request.sampled;
+    if (sampled) activeSampleFetches_++;
 
     const QString infoHash = request.infoHash;
     const QString peerIp = request.peerIp;
@@ -289,11 +332,16 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
 
     // librats manages the temporary torrent, the BEP 9 fetch and the timeout; it
     // invokes this callback exactly once (success or timeout) on a worker thread.
-    auto onResult = [this, infoHash, peerIp, peerPort](
+    auto onResult = [this, infoHash, peerIp, peerPort, sampled](
                         const librats::bittorrent::TorrentInfo& torrentInfo, bool success, const std::string& err) {
         activeFetches_--;
+        if (sampled) activeSampleFetches_--;
 
         if (!success || !torrentInfo.is_valid()) {
+            if (sampled) {
+                std::lock_guard<std::mutex> lock(recentHashesMutex_);
+                recentHashes_.erase(infoHash);
+            }
             qInfo() << "Failed to get metadata for" << infoHash.left(8) << ":" << QString::fromStdString(err);
             return;
         }
@@ -302,7 +350,11 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
         // finished value onto the Qt thread.
         const domain::Torrent torrent = toDomainTorrent(infoHash, torrentInfo, peerIp, static_cast<int>(peerPort));
 
-        QMetaObject::invokeMethod(this, [this, torrent]() { onMetadataReceived(torrent); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, [this, torrent, sampled]() {
+            if (!running_) return;
+            if (sampled) qInfo() << "BEP51: metadata received" << torrent.hash.left(16);
+            onMetadataReceived(torrent);
+        }, Qt::QueuedConnection);
     };
 
     if (!peerIp.isEmpty() && peerPort > 0) {

@@ -30,6 +30,7 @@ private slots:
     void bep33_defaultsAndRoundTrips();
     void forkDefaultsAndExplicitSettings();
     void independentImportAndInfoSettings();
+    void bep51AndRatsOverlayRoundTrip();
 
 private:
     QTemporaryDir* dir_ = nullptr;
@@ -229,6 +230,23 @@ void TestConfigStore::independentImportAndInfoSettings()
     QVERIFY(!reloaded.trackerInfoEnabled());
     QVERIFY(!reloaded.peerFeedEnabled());
     QVERIFY(!reloaded.peerAnnouncementsEnabled());
+}
+
+void TestConfigStore::bep51AndRatsOverlayRoundTrip()
+{
+    QVERIFY(!config_->bep51Enabled());
+    QVERIFY(config_->ratsP2pEnabled());
+    config_->setBep51Enabled(true);
+    config_->setRatsP2pEnabled(false);
+    QVERIFY(config_->indexerEnabled());
+    QVERIFY(config_->bep33Enabled());
+    QVERIFY(config_->save());
+    ConfigStore reloaded(path_);
+    QVERIFY(reloaded.load());
+    QVERIFY(reloaded.bep51Enabled());
+    QVERIFY(!reloaded.ratsP2pEnabled());
+    QVERIFY(reloaded.indexerEnabled());
+    QVERIFY(reloaded.bep33Enabled());
 }
 
 QTEST_MAIN(TestConfigStore)

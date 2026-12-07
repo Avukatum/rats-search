@@ -279,6 +279,9 @@ QWidget* SettingsDialog::createNetworkTab()
     QFormLayout* p2pLayout = new QFormLayout(p2pGroup);
     p2pLayout->setSpacing(10);
 
+    ratsP2pCheck_ = new QCheckBox(tr("Connect to Rats Search P2P network (mod)"));
+    ratsP2pCheck_->setToolTip(tr("Requires restart. Disable remote search, peer exchange and replication while keeping BitTorrent DHT active."));
+    p2pLayout->addRow(ratsP2pCheck_);
     p2pConnectionsSpin_ = new QSpinBox();
     p2pConnectionsSpin_->setRange(10, 1000);
     p2pConnectionsSpin_->setToolTip(tr("Maximum number of P2P connections"));
@@ -341,6 +344,9 @@ QWidget* SettingsDialog::createIndexerTab()
     bep33Check_ = new QCheckBox(tr("Enable BEP 33 statistics"));
     bep33Check_->setToolTip(tr("Estimate seeders and leechers through DHT when opening torrent details or checking via API"));
     indexerLayout->addRow(bep33Check_);
+    bep51Check_ = new QCheckBox(tr("Enable BEP 51 active discovery (mod)"));
+    bep51Check_->setToolTip(tr("Request info-hash samples from DHT nodes in addition to incoming announces"));
+    indexerLayout->addRow(bep51Check_);
 
     trackersCheck_ = new QCheckBox(tr("Enable tracker checking"));
     trackersCheck_->setToolTip(tr("Check trackers for seeders/leechers info"));
@@ -677,6 +683,7 @@ void SettingsDialog::loadSettings()
     dhtPortSpin_->setValue(config_->dhtPort());
     httpPortSpin_->setValue(config_->httpPort());
     restApiCheck_->setChecked(config_->restApiEnabled());
+    ratsP2pCheck_->setChecked(config_->ratsP2pEnabled());
     p2pConnectionsSpin_->setValue(config_->p2pConnections());
     p2pReplicationCheck_->setChecked(config_->p2pReplication());
     p2pReplicationServerCheck_->setChecked(config_->p2pReplicationServer());
@@ -685,6 +692,7 @@ void SettingsDialog::loadSettings()
     // Indexer
     indexerCheck_->setChecked(config_->indexerEnabled());
     bep33Check_->setChecked(config_->bep33Enabled());
+    bep51Check_->setChecked(config_->bep51Enabled());
     trackersCheck_->setChecked(config_->trackersEnabled());
     trackerInfoCheck_->setChecked(config_->trackerInfoEnabled());
     peerFeedCheck_->setChecked(config_->peerFeedEnabled());
@@ -737,6 +745,7 @@ void SettingsDialog::saveSettings()
     QSettings settings("RatsSearch", "RatsSearch");
 
     // Track what changed for restart notification
+    bool oldRatsP2p = config_->ratsP2pEnabled();
     int oldP2pPort = config_->p2pPort();
     int oldDhtPort = config_->dhtPort();
     int oldHttpPort = config_->httpPort();
@@ -769,6 +778,7 @@ void SettingsDialog::saveSettings()
     config_->setDhtPort(dhtPortSpin_->value());
     config_->setHttpPort(httpPortSpin_->value());
     config_->setRestApiEnabled(restApiCheck_->isChecked());
+    config_->setRatsP2pEnabled(ratsP2pCheck_->isChecked());
     config_->setP2pConnections(p2pConnectionsSpin_->value());
     config_->setP2pReplication(p2pReplicationCheck_->isChecked());
     config_->setP2pReplicationServer(p2pReplicationServerCheck_->isChecked());
@@ -777,6 +787,7 @@ void SettingsDialog::saveSettings()
     // Save Indexer
     config_->setIndexerEnabled(indexerCheck_->isChecked());
     config_->setBep33Enabled(bep33Check_->isChecked());
+    config_->setBep51Enabled(bep51Check_->isChecked());
     config_->setTrackersEnabled(trackersCheck_->isChecked());
     config_->setTrackerInfoEnabled(trackerInfoCheck_->isChecked());
     config_->setPeerFeedEnabled(peerFeedCheck_->isChecked());
@@ -809,7 +820,7 @@ void SettingsDialog::saveSettings()
 
     // Check if restart needed (only for settings that can't be applied at
     // runtime)
-    needsRestart_ = (p2pPortSpin_->value() != oldP2pPort) || (dhtPortSpin_->value() != oldDhtPort)
+    needsRestart_ = (ratsP2pCheck_->isChecked() != oldRatsP2p) || (p2pPortSpin_->value() != oldP2pPort) || (dhtPortSpin_->value() != oldDhtPort)
         || (httpPortSpin_->value() != oldHttpPort) || (restApiCheck_->isChecked() != oldRestApi)
         || (newDataDir != oldDataDir && !newDataDir.isEmpty());
 

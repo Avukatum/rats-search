@@ -75,6 +75,9 @@ public:
     int p2pConnections() const;
     void setP2pConnections(int connections);
 
+    bool ratsP2pEnabled() const;
+    void setRatsP2pEnabled(bool enabled);
+
     bool p2pReplication() const;
     void setP2pReplication(bool enabled);
 
@@ -105,6 +108,9 @@ public:
 
     bool indexerEnabled() const;
     void setIndexerEnabled(bool enabled);
+
+    bool bep51Enabled() const;
+    void setBep51Enabled(bool enabled);
 
     bool bep33Enabled() const;
     void setBep33Enabled(bool enabled);

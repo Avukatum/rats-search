@@ -59,11 +59,11 @@ void ConfigStore::setDefaults()
         { "httpPort", 8095 }, { "p2pPort", 4444 }, { "dhtPort", 6881 },
 
         // P2P
-        { "p2pConnections", 10 }, { "p2pReplication", true }, { "p2pReplicationServer", true },
+        { "ratsP2pEnabled", true }, { "p2pConnections", 10 }, { "p2pReplication", true }, { "p2pReplicationServer", true },
         { "databaseSharing", true }, { "databaseSnapshotMaxAgeHours", 6 }, { "databaseSnapshotMaxDriftPercent", 10 },
 
         // Indexer
-        { "indexer", true }, { "bep33Enabled", true }, { "trackers", false }, { "trackerInfo", true }, { "peerFeed", true }, { "peerAnnouncements", true }, { "restApi", false }, { "upnp", true }, { "holePunch", true },
+        { "indexer", true }, { "bep33Enabled", true }, { "bep51Enabled", false }, { "trackers", false }, { "trackerInfo", true }, { "peerFeed", true }, { "peerAnnouncements", true }, { "restApi", false }, { "upnp", true }, { "holePunch", true },
         { "relay", true }, { "relayServe", false },
 
         // Spider
@@ -240,6 +240,15 @@ void ConfigStore::setP2pConnections(int connections)
     setValue("p2pConnections", connections);
 }
 
+bool ConfigStore::ratsP2pEnabled() const
+{
+    return config_["ratsP2pEnabled"].toBool(true);
+}
+void ConfigStore::setRatsP2pEnabled(bool enabled)
+{
+    setValue("ratsP2pEnabled", enabled);
+}
+
 bool ConfigStore::p2pReplication() const
 {
     return config_["p2pReplication"].toBool(true);
@@ -304,6 +313,15 @@ bool ConfigStore::indexerEnabled() const
 void ConfigStore::setIndexerEnabled(bool enabled)
 {
     setValue("indexer", enabled);
+}
+
+bool ConfigStore::bep51Enabled() const
+{
+    return config_["bep51Enabled"].toBool(false);
+}
+void ConfigStore::setBep51Enabled(bool enabled)
+{
+    setValue("bep51Enabled", enabled);
 }
 
 bool ConfigStore::bep33Enabled() const

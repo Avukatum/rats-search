@@ -1099,7 +1099,7 @@ void MainWindow::performSearch(const QString& query)
     }
 
     // Ask connected peers as well; their answers stream back via peerApi signals.
-    if (app_->transport() && app_->transport()->isRunning() && query.length() > 2) {
+    if (app_->transport() && app_->transport()->isRunning() && app_->transport()->ratsP2pEnabled() && query.length() > 2) {
         QJsonObject msg;
         msg["query"] = query;
         msg["text"] = query;
@@ -1653,6 +1653,8 @@ void MainWindow::refreshP2PStatus()
     auto* transport = app_ ? app_->transport() : nullptr;
     if (!transport || !transport->isRunning()) {
         p2pState_ = P2PState::NotStarted;
+    } else if (!transport->ratsP2pEnabled()) {
+        p2pState_ = P2PState::Disabled;
     } else if (transport->peerCount() > 0) {
         p2pState_ = P2PState::Connected;
     } else {
@@ -1677,6 +1679,10 @@ void MainWindow::paintP2PIndicator()
     QString statusText;
 
     switch (p2pState_) {
+    case P2PState::Disabled:
+        indicator = "<span style='color: #888888; font-size: 14px;'>●</span>";
+        statusText = tr("Rats P2P: Disabled");
+        break;
     case P2PState::NotStarted:
         indicator = "<span style='color: #e74c3c; font-size: 14px;'>●</span>";
         statusText = tr("P2P: Not Started");

@@ -51,6 +51,7 @@ public:
     // Tuning
     void setWalkInterval(int intervalMs);
     void setBep33Enabled(bool enabled) { bep33Enabled_ = enabled; }
+    void setBep51Enabled(bool enabled);
 
     // Predicate consulted for each freshly seen info-hash before a BEP 9 metadata
     // fetch is queued: returning true skips the fetch (e.g. the torrent is
@@ -77,6 +78,7 @@ private:
         QString infoHash;
         QString peerIp;
         uint16_t peerPort = 0;
+        bool sampled = false;
     };
 
     // Borrowed BitTorrent subsystem (null if the transport has none).
@@ -96,6 +98,8 @@ private:
     static constexpr int DEFAULT_IGNORE_INTERVAL_MS = 1000;
     static constexpr int METADATA_QUEUE_INTERVAL_MS = 100;
     static constexpr int MAX_CONCURRENT_METADATA_FETCHES = 10;
+    static constexpr int MAX_CONCURRENT_SAMPLE_FETCHES = 2;
+    static constexpr size_t MAX_SAMPLE_QUEUE = 128;
     static constexpr size_t MAX_RECENT_HASHES = 10000;
 
     P2PTransport* transport_; // borrowed, non-owning
@@ -110,6 +114,10 @@ private:
 
     int walkIntervalMs_;
     bool bep33Enabled_ = false;
+    bool bep51Enabled_ = false;
+    std::atomic<int> activeSampleFetches_{0};
+    std::queue<MetadataRequest> sampleQueue_;
+    std::set<QString> queuedSamples_;
 
     std::queue<MetadataRequest> metadataQueue_;
     std::mutex queueMutex_;

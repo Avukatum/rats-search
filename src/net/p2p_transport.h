@@ -46,6 +46,9 @@ public:
     void stop();
     bool isRunning() const;
 
+    // Startup-only overlay preference. BitTorrent/DHT remains running.
+    void setRatsP2pEnabled(bool enabled) { if (!isRunning()) ratsP2pEnabled_ = enabled; }
+    bool ratsP2pEnabled() const { return ratsP2pEnabled_; }
     void setPortMappingEnabled(bool enabled);
     void setHolePunchEnabled(bool enabled);
     // Reach peers through a third node when no punch can land, and (separately)
@@ -141,6 +144,7 @@ private:
 
     // Preferences only; both subsystems are attached before start(), so a change
     // takes effect on the next (re)start.
+    bool ratsP2pEnabled_ = true;
     bool portMappingEnabled_ = true;
     bool holePunchEnabled_ = true;
     bool relayEnabled_ = true;

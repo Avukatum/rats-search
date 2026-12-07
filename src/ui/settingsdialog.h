@@ -97,6 +97,7 @@ private:
     QCheckBox* restApiCheck_;
 
     // P2P settings
+    QCheckBox* ratsP2pCheck_;
     QSpinBox* p2pConnectionsSpin_;
     QCheckBox* p2pReplicationCheck_;
     QCheckBox* p2pReplicationServerCheck_;
@@ -105,6 +106,7 @@ private:
     // Indexer settings
     QCheckBox* indexerCheck_;
     QCheckBox* bep33Check_;
+    QCheckBox* bep51Check_;
     QCheckBox* trackersCheck_;
     QCheckBox* trackerInfoCheck_;
     QCheckBox* peerFeedCheck_;

@@ -170,8 +170,10 @@ void Application::applyConfig()
     d_->trackers->setCountScrapingEnabled(c->trackersEnabled());
     d_->trackers->setBep33Enabled(c->bep33Enabled());
     d_->crawler->setBep33Enabled(c->bep33Enabled());
+    d_->crawler->setBep51Enabled(c->bep51Enabled());
+    if (!d_->running) d_->transport->setRatsP2pEnabled(c->ratsP2pEnabled());
     d_->trackers->setInfoScrapingEnabled(c->trackerInfoEnabled());
-    d_->replication->setEnabled(c->p2pReplication());
+    d_->replication->setEnabled(c->p2pReplication() && d_->transport->ratsP2pEnabled());
     // One value drives both: what we actually do when asked, and what we tell
     // peers we would do. They must not disagree, or peers offer us to users who
     // will only ever get a refusal.
@@ -204,7 +206,7 @@ void Application::applyConfig()
         else
             d_->crawler->stop();
 
-        if (c->p2pReplication())
+        if (c->p2pReplication() && d_->transport->ratsP2pEnabled())
             d_->replication->start();
         else
             d_->replication->stop();
@@ -274,7 +276,7 @@ bool Application::start()
 
     if (d_->config->indexerEnabled() || d_->options.forceSpider)
         d_->crawler->start();
-    if (d_->config->p2pReplication())
+    if (d_->config->p2pReplication() && d_->transport->ratsP2pEnabled())
         d_->replication->start();
 
     // Restore any in-progress downloads.

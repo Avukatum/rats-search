@@ -332,6 +332,7 @@ or they will be added automatically when you create or import a torrent.</source
 </context>
 <context>
     <name>MainWindow</name>
+    <message><source>Rats P2P: Disabled</source><translation>Rats P2P: отключён</translation></message>
     <message>
         <location filename="../src/ui/mainwindow.cpp" line="118"/>
         <source>Rats Search %1 - BitTorrent P2P Search Engine</source>
@@ -1518,6 +1519,10 @@ Do you want to install the update now?</source>
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message><source>Connect to Rats Search P2P network (mod)</source><translation>Подключаться к P2P-сети Rats Search (mod)</translation></message>
+    <message><source>Requires restart. Disable remote search, peer exchange and replication while keeping BitTorrent DHT active.</source><translation>Требуется перезапуск. Отключает удалённый поиск, обмен с пирами и репликацию, сохраняя работу BitTorrent DHT.</translation></message>
+    <message><source>Enable BEP 51 active discovery (mod)</source><translation>Включить активное обнаружение раздач BEP 51 (mod)</translation></message>
+    <message><source>Request info-hash samples from DHT nodes in addition to incoming announces</source><translation>Запрашивать выборки хешей у DHT-узлов в дополнение к входящим анонсам</translation></message>
     <message><source>Receive peer feed</source><translation>Получать ленту от пиров (mod)</translation></message>
     <message><source>Import incoming torrent announcements</source><translation>Импортировать входящие анонсы раздач (mod)</translation></message>
     <message><source>Enable descriptions and covers</source><translation>Получать описания и обложки (mod)</translation></message>

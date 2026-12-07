@@ -314,6 +314,11 @@ bool P2PTransport::start()
         config.protocol = "rats-search/4";
         config.data_dir = d_->dataDirectory.toStdString();
         config.security = librats::NodeConfig::Security::Noise;
+        if (!ratsP2pEnabled_) {
+            config.enable_listen = false;
+            config.enable_tcp = false;
+            config.enable_udp = false;
+        }
 
         d_->node = std::make_unique<librats::Node>(std::move(config));
 
@@ -327,97 +332,104 @@ bool P2PTransport::start()
             librats::DhtDiscovery::Config dhtCfg;
             dhtCfg.dht_port = static_cast<uint16_t>(d_->dhtPort);
             dhtCfg.data_dir = d_->dataDirectory.toStdString();
-            d_->dht = d_->node->add_subsystem(std::make_unique<librats::DhtDiscovery>(std::move(dhtCfg)));
+            auto discovery = std::make_unique<librats::DhtDiscovery>(std::move(dhtCfg));
+            // Explicitly empty keys suppress Rats discovery, not DHT bootstrap.
+            if (!ratsP2pEnabled_) discovery->set_keys(std::vector<std::string>{});
+            d_->dht = d_->node->add_subsystem(std::move(discovery));
         }
 
-        // Local-network discovery.
-        d_->mdns = d_->node->add_subsystem(std::make_unique<librats::MdnsDiscovery>());
+        if (ratsP2pEnabled_) {
+            // Local-network discovery.
+            d_->mdns = d_->node->add_subsystem(std::make_unique<librats::MdnsDiscovery>());
 
-        // Typed JSON messaging: the on()/send() surface used by the peer layer.
-        d_->messages = d_->node->add_subsystem(std::make_unique<librats::MessageJson>());
+            // Typed JSON messaging: the on()/send() surface used by the peer layer.
+            d_->messages = d_->node->add_subsystem(std::make_unique<librats::MessageJson>());
 
-        // Automatic NAT port forwarding (UPnP + NAT-PMP), gated by preference.
-        if (portMappingEnabled_) {
-            librats::PortMappingConfig pmCfg;
-            pmCfg.enabled = true;
-            pmCfg.enable_upnp = true;
-            pmCfg.enable_natpmp = true;
-            d_->portMapping = d_->node->add_subsystem(std::make_unique<librats::PortMappingService>(pmCfg));
-        }
-
-        // Remember + re-dial known peers across restarts.
-        {
-            librats::ReconnectionService::Config rc;
-            if (!d_->dataDirectory.isEmpty()) {
-                rc.store_path = (d_->dataDirectory + "/peers.json").toStdString();
+            // Automatic NAT port forwarding (UPnP + NAT-PMP), gated by preference.
+            if (portMappingEnabled_) {
+                librats::PortMappingConfig pmCfg;
+                pmCfg.enabled = true;
+                pmCfg.enable_upnp = true;
+                pmCfg.enable_natpmp = true;
+                d_->portMapping = d_->node->add_subsystem(std::make_unique<librats::PortMappingService>(pmCfg));
             }
-            d_->reconnect = d_->node->add_subsystem(std::make_unique<librats::ReconnectionService>(rc));
-        }
 
-        // NAT hole punching. Attached before PeerExchange only for readability —
-        // PEX resolves the punch capability in start(), by which point every
-        // subsystem has attached. Relaying other peers' rendezvous is on: a mesh in
-        // which nobody relays cannot punch at all, and one rendezvous costs a few
-        // dozen forwarded bytes to a peer we already hold.
-        if (holePunchEnabled_) {
-            librats::HolePunch::Config hpCfg;
-            hpCfg.enable_relay = true;
-            d_->holePunch = d_->node->add_subsystem(std::make_unique<librats::HolePunch>(std::move(hpCfg)));
-        }
+            // Remember + re-dial known peers across restarts.
+            {
+                librats::ReconnectionService::Config rc;
+                if (!d_->dataDirectory.isEmpty()) {
+                    rc.store_path = (d_->dataDirectory + "/peers.json").toStdString();
+                }
+                d_->reconnect = d_->node->add_subsystem(std::make_unique<librats::ReconnectionService>(rc));
+            }
 
-        // The rung below punching: for the peers no punch can ever reach (symmetric
-        // NAT on one side, UDP dropped outright), borrow a path through a node both
-        // ends already hold. Attach order against HolePunch does not matter — each
-        // resolves the other through the ServiceRegistry in start() — and with both
-        // on, the ladder runs itself: a peer PEX cannot dial goes to HolePunch, a
-        // hopeless one goes to Relay, and a circuit that comes up asks for a punch to
-        // replace itself with a direct link.
-        //
-        // Carrying *other* peers' circuits is a separate, off-by-default decision
-        // (relayServe): unlike a hole-punch rendezvous, it spends real uplink on
-        // somebody else's transfer.
-        if (relayEnabled_) {
-            librats::Relay::Config rlCfg;
-            rlCfg.serve = relayServeEnabled_;
-            d_->relay = d_->node->add_subsystem(std::make_unique<librats::Relay>(std::move(rlCfg)));
-        }
+            // NAT hole punching. Attached before PeerExchange only for readability —
+            // PEX resolves the punch capability in start(), by which point every
+            // subsystem has attached. Relaying other peers' rendezvous is on: a mesh in
+            // which nobody relays cannot punch at all, and one rendezvous costs a few
+            // dozen forwarded bytes to a peer we already hold.
+            if (holePunchEnabled_) {
+                librats::HolePunch::Config hpCfg;
+                hpCfg.enable_relay = true;
+                d_->holePunch = d_->node->add_subsystem(std::make_unique<librats::HolePunch>(std::move(hpCfg)));
+            }
 
-        // Peer exchange: peers gossip who else they hold, so the mesh keeps healing
-        // when the DHT is throttled or blocked. It is also what makes punching
-        // reachable in practice — a PEX entry carries the peer *id* an unreachable
-        // address belongs to, and a failed dial there falls back to a punch.
-        // Bounded by the same connection budget as everything else: NodeConfig's
-        // max_peers only refuses *inbound* peers, and PEX is the one discovery
-        // source that compounds — each peer it finds is asked for more peers.
-        {
-            librats::PeerExchange::Config pexCfg;
-            pexCfg.peer_target = d_->maxPeers > 0 ? static_cast<size_t>(d_->maxPeers) : 0;
-            d_->pex = d_->node->add_subsystem(std::make_unique<librats::PeerExchange>(std::move(pexCfg)));
-        }
+            // The rung below punching: for the peers no punch can ever reach (symmetric
+            // NAT on one side, UDP dropped outright), borrow a path through a node both
+            // ends already hold. Attach order against HolePunch does not matter — each
+            // resolves the other through the ServiceRegistry in start() — and with both
+            // on, the ladder runs itself: a peer PEX cannot dial goes to HolePunch, a
+            // hopeless one goes to Relay, and a circuit that comes up asks for a punch to
+            // replace itself with a direct link.
+            //
+            // Carrying *other* peers' circuits is a separate, off-by-default decision
+            // (relayServe): unlike a hole-punch rendezvous, it spends real uplink on
+            // somebody else's transfer.
+            if (relayEnabled_) {
+                librats::Relay::Config rlCfg;
+                rlCfg.serve = relayServeEnabled_;
+                d_->relay = d_->node->add_subsystem(std::make_unique<librats::Relay>(std::move(rlCfg)));
+            }
 
-        // Bulk file exchange (whole-database dumps). Its callbacks fire on librats
-        // threads, so each one hops to q's thread before touching Qt.
-        {
-            const QString transferDir = d_->dataDirectory + QStringLiteral("/dbsync");
-            QDir().mkpath(transferDir); // librats writes in-progress files here
-            librats::FileTransfer::Config ftCfg;
-            ftCfg.temp_directory = transferDir.toStdString();
-            // A database dump is a single multi-gigabyte file, often over a relayed
-            // path: the 60 s default drops it on any congestion stall that outlasts
-            // a minute, and restarting means resending everything. The offer
-            // deadline is separate because the far side answers an offer from its
-            // GUI thread, which can legitimately be busy for a while.
-            ftCfg.transfer_timeout_secs = 5 * 60;
-            ftCfg.offer_timeout_secs = 10 * 60;
-            d_->fileTransfer = d_->node->add_subsystem(std::make_unique<librats::FileTransfer>(std::move(ftCfg)));
-            d_->setupFileTransferCallbacks();
-        }
+            // Peer exchange: peers gossip who else they hold, so the mesh keeps healing
+            // when the DHT is throttled or blocked. It is also what makes punching
+            // reachable in practice — a PEX entry carries the peer *id* an unreachable
+            // address belongs to, and a failed dial there falls back to a punch.
+            // Bounded by the same connection budget as everything else: NodeConfig's
+            // max_peers only refuses *inbound* peers, and PEX is the one discovery
+            // source that compounds — each peer it finds is asked for more peers.
+            {
+                librats::PeerExchange::Config pexCfg;
+                pexCfg.peer_target = d_->maxPeers > 0 ? static_cast<size_t>(d_->maxPeers) : 0;
+                d_->pex = d_->node->add_subsystem(std::make_unique<librats::PeerExchange>(std::move(pexCfg)));
+            }
+
+            // Bulk file exchange (whole-database dumps). Its callbacks fire on librats
+            // threads, so each one hops to q's thread before touching Qt.
+            {
+                const QString transferDir = d_->dataDirectory + QStringLiteral("/dbsync");
+                QDir().mkpath(transferDir); // librats writes in-progress files here
+                librats::FileTransfer::Config ftCfg;
+                ftCfg.temp_directory = transferDir.toStdString();
+                // A database dump is a single multi-gigabyte file, often over a relayed
+                // path: the 60 s default drops it on any congestion stall that outlasts
+                // a minute, and restarting means resending everything. The offer
+                // deadline is separate because the far side answers an offer from its
+                // GUI thread, which can legitimately be busy for a while.
+                ftCfg.transfer_timeout_secs = 5 * 60;
+                ftCfg.offer_timeout_secs = 10 * 60;
+                d_->fileTransfer = d_->node->add_subsystem(std::make_unique<librats::FileTransfer>(std::move(ftCfg)));
+                d_->setupFileTransferCallbacks();
+            }
+
+        } // Rats overlay subsystems
 
 #ifdef RATS_STORAGE
         // Distributed key/value store (used by the voting system).
         {
             librats::StorageConfig sc;
             sc.data_directory = (d_->dataDirectory + "/storage").toStdString();
+            if (!ratsP2pEnabled_) sc.enable_sync = false;
             d_->storage = d_->node->add_subsystem(std::make_unique<librats::StorageManager>(sc));
         }
 #endif
@@ -453,6 +465,7 @@ bool P2PTransport::start()
         }
 
         d_->bitTorrentEnabled = (d_->bittorrent != nullptr);
+        qInfo() << "Rats P2P overlay:" << (ratsP2pEnabled_ ? "enabled" : "disabled (DHT-only)");
 
         // Post-start wiring: (re)register dispatchers for handlers that callers
         // registered before the node was up.

@@ -195,6 +195,7 @@ private:
 
     // P2P Connection state for status indicator
     enum class P2PState {
+        Disabled, // Rats overlay off; DHT may still be running
         NotStarted, // Red - P2P not started
         NoConnection, // Yellow/Orange - No peers connected
         Connected // Green - Peers connected
