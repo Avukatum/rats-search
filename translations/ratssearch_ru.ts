@@ -332,6 +332,10 @@ or they will be added automatically when you create or import a torrent.</source
 </context>
 <context>
     <name>MainWindow</name>
+    <message><source>Invalid name filter</source><translation>Некорректный фильтр названий</translation></message>
+    <message><source>New torrents will be rejected until the name filter is corrected in Settings:
+%1</source><translation>Новые раздачи будут отклоняться, пока фильтр названий не будет исправлен в настройках:
+%1</translation></message>
     <message><source>Refresh data (mod)</source><translation>Обновить данные (mod)</translation></message>
     <message><source>Stopping (%1/%2)</source><translation>Остановка (%1/%2)</translation></message>
     <message><source>Stop refresh (%1/%2)</source><translation>Остановить (%1/%2)</translation></message>

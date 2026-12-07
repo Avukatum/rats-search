@@ -104,12 +104,13 @@ void TrackerService::onCountsScraped(const QString& hash, int seeders, int leech
 void TrackerService::onInfoScraped(const QString& hash, const QJsonObject& info)
 {
     const QString key = hash.toLower();
-    if (repository_->mergeInfo(hash, info)) {
-        recentRemoteInfo_.remove(key);
-        return;
-    }
-    auto* merged = new QJsonObject;
-    if (const auto* previous = recentRemoteInfo_.object(key)) *merged = *previous;
+    QJsonObject previous;
+    if (const auto* cached = recentRemoteInfo_.object(key)) previous = *cached;
+    // mergeInfo emits torrentUpdated synchronously. Do not overlay old cached
+    // remote info onto the new persisted result while its listeners run.
+    recentRemoteInfo_.remove(key);
+    if (repository_->mergeInfo(hash, info)) return;
+    auto* merged = new QJsonObject(previous);
     for (auto it = info.constBegin(); it != info.constEnd(); ++it)
         (*merged)[it.key()] = it.value();
     const auto snapshot = *merged;

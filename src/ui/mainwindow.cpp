@@ -24,6 +24,7 @@
 #include "app/search_history_store.h"
 #include "app/translation_manager.h"
 #include "common/result.h"
+#include "common/naming_regex.h"
 #include "data/torrent_repository.h"
 #include "domain/content.h"
 #include "domain/torrent_codec.h"
@@ -139,6 +140,17 @@ MainWindow::MainWindow(rats::app::Application* app, QWidget* parent)
     // Hand the running application to every tab/panel, then wire the signals.
     wireWidgets();
     connectSignals();
+    updateRefreshButton();
+
+    if (config) {
+        const QString regexError = rats::common::nameRegexError(config->filtersNamingRegExp());
+        if (!regexError.isEmpty()) {
+            QTimer::singleShot(0, this, [this, regexError]() {
+                QMessageBox::warning(this, tr("Invalid name filter"),
+                    tr("New torrents will be rejected until the name filter is corrected in Settings:\n%1").arg(regexError));
+            });
+        }
+    }
 
     // Seed the status bar from live state. The transport starts before the window
     // exists (and the agreement dialog above spins a nested event loop), so peers

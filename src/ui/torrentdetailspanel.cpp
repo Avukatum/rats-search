@@ -441,6 +441,16 @@ void TorrentDetailsPanel::setTorrent(const rats::domain::Torrent& torrent)
 {
     currentTorrent_ = torrent;
     currentHash_ = torrent.hash;
+    // Loaded tables may retain their original info snapshots after a batch.
+    // Always use the current local website metadata when selecting a row.
+    if (app_ && app_->torrents()) {
+        if (const auto stored = app_->torrents()->get(currentHash_, false)) {
+            currentTorrent_.info = stored->info;
+            if (stored->seeders >= 0) currentTorrent_.seeders = stored->seeders;
+            if (stored->leechers >= 0) currentTorrent_.leechers = stored->leechers;
+            if (stored->completed >= 0) currentTorrent_.completed = stored->completed;
+        }
+    }
     if (app_ && app_->trackers()) {
         app_->trackers()->applyRecentCounts(currentTorrent_);
         app_->trackers()->applyRecentInfo(currentTorrent_);
