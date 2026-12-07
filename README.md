@@ -24,9 +24,10 @@
 
 - **[BEP 33](https://www.bittorrent.org/beps/bep_0033.html)** — оценка числа сидов и личеров непосредственно через DHT, без обязательного обращения к публичным трекерам. Статистика запрашивается при индексировании собственным DHT-пауком и при открытии карточки раздачи. Результаты DHT переиспользуются; автоматическая массовая перепроверка базы не запускается.
 - **[BEP 51](https://www.bittorrent.org/beps/bep_0051.html)** — экспериментальный активный сбор хешей (выключен по умолчанию); в v10 перераспределены слоты получения метаданных и добавлена INFO-диагностика.
+- **Тайм-аут индексатора (v11)** — экспериментально сокращён с 60 до 30 секунд для обоих путей получения метаданных; количество параллельных операций не изменено.
 - **Режим без Rats P2P** — отключение распределённого поиска и обмена с Rats-клиентами без отключения BitTorrent DHT (после перезапуска).
 - **[BEP 42](https://www.bittorrent.org/beps/bep_0042.html)** — улучшено определение внешнего IP-адреса для уменьшения необоснованных смен DHT Node ID.
-- **Интерфейс** — обновление статистики в поиске, Топе, Ленте, Активности, Избранном и карточке раздачи без переключения вкладок. Кнопка **«Обновить данные (mod)»** в Поиске, Топе, Ленте и Избранном вручную проверяет только загруженные раздачи по включённым источникам, с прогрессом и остановкой.
+- **Интерфейс** — обновление статистики в поиске, Топе, Ленте, Активности, Избранном и карточке раздачи без переключения вкладок. Кнопка **«Обновить данные (mod)»** в Поиске, Топе, Ленте и Избранном вручную проверяет только загруженные раздачи по включённым источникам, с прогрессом и остановкой. В v11 кнопка закреплена в общем ряду после Избранного и неактивна вне подходящих вкладок, когда обновление не выполняется.
 - **Фильтры названий** — исправлены строгие русско-английский и английский шаблоны, мигрирует точная копия старого ошибочного пресета; проверка regex до сохранения, некорректный активный фильтр больше не отключается молча.
 - **P2P и стабильность** — независимое управление автоматическим импортом, исключение фоновой перепроверки записей, полученных от пиров через PeerApi, исправление обнаруженного дефекта PEX, вызывавшего аварийное завершение приложения.
 
@@ -63,9 +64,10 @@ Thanks to [DEgITx](https://github.com/DEgITx) and all upstream contributors for 
 
 - **[BEP 33](https://www.bittorrent.org/beps/bep_0033.html)** — estimates seeders and leechers directly through DHT without relying on public trackers. Statistics are requested during local DHT indexing and when opening torrent details. DHT results are reused; the entire database is not periodically rechecked.
 - **[BEP 51](https://www.bittorrent.org/beps/bep_0051.html)** — experimental active hash discovery (off by default); v10 rebalances metadata slots and adds INFO diagnostics.
+- **Indexer timeout (v11)** — experimental reduction from 60 to 30 seconds for both metadata-fetch paths; concurrency is unchanged.
 - **DHT-only mode** — disable Rats peer exchange and distributed search while retaining BitTorrent DHT (requires restart).
 - **[BEP 42](https://www.bittorrent.org/beps/bep_0042.html)** — improved external IP detection to reduce unnecessary DHT node ID changes.
-- **Interface** — live statistics updates in Search, Top, Feed, Activity, Favorites and torrent details without switching tabs. **Refresh data (mod)** in Search, Top, Feed and Favorites checks loaded torrents only, using enabled sources, with progress and stop controls.
+- **Interface** — live statistics updates in Search, Top, Feed, Activity, Favorites and torrent details without switching tabs. **Refresh data (mod)** in Search, Top, Feed and Favorites checks loaded torrents only, using enabled sources, with progress and stop controls. In v11 the action stays after Favorites in the common navigation row and is disabled on unsupported tabs while idle.
 - **Name filters** — corrected strict Russian/English and English presets, exact legacy preset migration, regex validation before saving, and no silent bypass of invalid active filters.
 - **P2P and stability** — independent automatic import controls, no background rechecks for records imported through PeerApi, and a fix for a PEX memory-safety defect associated with application crashes.
 
