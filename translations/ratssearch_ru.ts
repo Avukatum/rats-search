@@ -1520,7 +1520,7 @@ Do you want to install the update now?</source>
     <name>SettingsDialog</name>
     <message><source>Receive peer feed</source><translation>Получать ленту от пиров (mod)</translation></message>
     <message><source>Import incoming torrent announcements</source><translation>Импортировать входящие анонсы раздач (mod)</translation></message>
-    <message><source>Enable descriptions and covers</source><translation>Получать описания и обложки</translation></message>
+    <message><source>Enable descriptions and covers</source><translation>Получать описания и обложки (mod)</translation></message>
     <message>
         <location filename="../src/ui/settingsdialog.cpp" line="28"/>
         <source>Settings</source>
