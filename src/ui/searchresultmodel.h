@@ -38,6 +38,9 @@ public:
     void setResults(const QVector<rats::domain::SearchHit>& results);
     void addResult(const rats::domain::SearchHit& result);
     void clearResults();
+    bool containsHash(const QString& hash) const;
+    void updateCounts(const QString& hash, int seeders, int leechers, int completed);
+    void setLocalTorrent(const rats::domain::Torrent& torrent);
 
     // File search results methods
     void addFileResult(const rats::domain::SearchHit& result);

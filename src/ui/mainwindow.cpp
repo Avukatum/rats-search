@@ -40,6 +40,7 @@
 #include "services/search_service.h"
 #include "services/torrent_creator.h"
 #include "services/torrent_exporter.h"
+#include "services/tracker_service.h"
 #include "services/update_service.h"
 
 #include <QApplication>
@@ -675,6 +676,16 @@ void MainWindow::connectServiceSignals()
                 cachedTorrentCount_ = torrents;
                 updateStatusBar();
             });
+        connect(app_->torrents(), &rats::data::TorrentRepository::torrentUpdated, this,
+            [this](const QString& hash) {
+                if (!searchResultModel->containsHash(hash)) return;
+                if (const auto stored = app_->torrents()->get(hash, false))
+                    searchResultModel->setLocalTorrent(*stored);
+            });
+    }
+    if (app_->trackers()) {
+        connect(app_->trackers(), &rats::service::TrackerService::countsUpdated,
+            searchResultModel, &SearchResultModel::updateCounts);
     }
 
     // Crawler status text.
@@ -825,8 +836,10 @@ void MainWindow::connectPeerSignals()
                 return;
             for (const QJsonValue& val : torrents) {
                 SearchHit hit = codec::searchHitFromJson(val.toObject());
-                if (hit.torrent.isValid())
+                if (hit.torrent.isValid()) {
+                    if (app_->trackers()) app_->trackers()->applyRecentCounts(hit.torrent);
                     searchResultModel->addResult(hit);
+                }
             }
         });
 
@@ -838,8 +851,10 @@ void MainWindow::connectPeerSignals()
             for (const QJsonValue& val : torrents) {
                 SearchHit hit = codec::searchHitFromJson(val.toObject());
                 hit.fromFileMatch = true;
-                if (hit.torrent.isValid())
+                if (hit.torrent.isValid()) {
+                    if (app_->trackers()) app_->trackers()->applyRecentCounts(hit.torrent);
                     searchResultModel->addFileResult(hit);
+                }
             }
         });
 
@@ -1351,18 +1366,29 @@ void MainWindow::onTorrentSelected(const QModelIndex& index)
 {
     if (!index.isValid())
         return;
-    const SearchHit hit = searchResultModel->getHit(index.row());
+    SearchHit hit = searchResultModel->getHit(index.row());
     if (!hit.torrent.isValid())
         return;
 
+    // Retain the source for this fetch even if a local metadata-only row exists.
+    const QString sourcePeer = hit.remote ? hit.sourcePeerId : QString();
+    // A remote search reply can arrive just after the torrent became local.
+    if (hit.remote && app_->torrents()) {
+        if (const auto stored = app_->torrents()->get(hit.torrent.hash, false)) {
+            searchResultModel->setLocalTorrent(*stored);
+            hit.torrent = *stored;
+            hit.remote = false;
+            hit.sourcePeerId.clear();
+        }
+    }
     showTorrentDetails(hit.torrent);
 
     // A remote hit arrives with metadata only — search replies never carry file
     // lists. If the files panel came up empty (nothing embedded, nothing local),
     // pull the full torrent from the peer that offered it. The reply repopulates
     // the panel and clones the torrent, with its files, into our database.
-    if (hit.remote && !hit.sourcePeerId.isEmpty() && !filesWidget->hasFiles() && app_->peerApi())
-        app_->peerApi()->requestTorrent(hit.sourcePeerId, hit.torrent.hash, /*includeFiles*/ true);
+    if (!sourcePeer.isEmpty() && !filesWidget->hasFiles() && app_->peerApi())
+        app_->peerApi()->requestTorrent(sourcePeer, hit.torrent.hash, /*includeFiles*/ true);
 }
 
 void MainWindow::onTorrentDoubleClicked(const QModelIndex& index)
@@ -1679,9 +1705,12 @@ void MainWindow::updateNetworkStatus()
 void MainWindow::onTorrentIndexed(const Torrent& torrent)
 {
     showStatusMessage(tr("📥 Indexed: %1").arg(torrent.name), 2000);
-    // The torrent count follows the repository's statisticsChanged signal, and
-    // tracker checks are driven by TrackerService (wired inside Application), so
-    // nothing else to do here.
+    // The insertion succeeded. Promote an already visible remote search hit to
+    // local, without a new search and without losing any fresh cached counts.
+    if (searchResultModel->containsHash(torrent.hash)) {
+        if (const auto stored = app_->torrents()->get(torrent.hash, false))
+            searchResultModel->setLocalTorrent(*stored);
+    }
 }
 
 // ============================================================================

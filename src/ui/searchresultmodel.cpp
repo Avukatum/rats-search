@@ -131,9 +131,7 @@ void SearchResultModel::addResult(const SearchHit& result)
             // after the local query has already filled the table, so without this
             // the row would keep the "remote" tint for a torrent we do have.
             if (results_[i].remote && !result.remote) {
-                results_[i].remote = false;
-                results_[i].sourcePeerId.clear();
-                emit dataChanged(index(i, 0), index(i, ColumnCount - 1), { RemoteRole, Qt::ToolTipRole });
+                setLocalTorrent(result.torrent);
             }
             return; // Already exists
         }
@@ -150,6 +148,52 @@ void SearchResultModel::clearResults()
     beginResetModel();
     results_.clear();
     endResetModel();
+}
+
+bool SearchResultModel::containsHash(const QString& hash) const
+{
+    return std::any_of(results_.cbegin(), results_.cend(), [&](const SearchHit& hit) {
+        return hit.torrent.hash.compare(hash, Qt::CaseInsensitive) == 0;
+    });
+}
+
+void SearchResultModel::updateCounts(const QString& hash, int seeders, int leechers, int completed)
+{
+    for (int i = 0; i < results_.size(); ++i) {
+        auto& t = results_[i].torrent;
+        if (t.hash.compare(hash, Qt::CaseInsensitive) != 0)
+            continue;
+        const bool changed = (seeders >= 0 && seeders != t.seeders)
+            || (leechers >= 0 && leechers != t.leechers)
+            || (completed >= 0 && completed != t.completed);
+        if (!changed) return;
+        if (seeders >= 0) t.seeders = seeders;
+        if (leechers >= 0) t.leechers = leechers;
+        if (completed >= 0) t.completed = completed;
+        emit dataChanged(index(i, 0), index(i, ColumnCount - 1), { Qt::DisplayRole, Qt::ToolTipRole });
+        if (sortColumn_ == SeedersColumn || sortColumn_ == LeechersColumn)
+            applyCurrentSort();
+        return;
+    }
+}
+
+void SearchResultModel::setLocalTorrent(const Torrent& torrent)
+{
+    for (int i = 0; i < results_.size(); ++i) {
+        auto& hit = results_[i];
+        if (hit.torrent.hash.compare(torrent.hash, Qt::CaseInsensitive) != 0)
+            continue;
+        const bool wasRemote = hit.remote;
+        const bool countsChanged = hit.torrent.seeders != torrent.seeders || hit.torrent.leechers != torrent.leechers;
+        hit.torrent = torrent;
+        hit.remote = false;
+        hit.sourcePeerId.clear();
+        // Refresh tint, tooltip and counts; preserve file-match paths and flags.
+        emit dataChanged(index(i, 0), index(i, ColumnCount - 1));
+        if ((wasRemote || countsChanged) && (sortColumn_ == SeedersColumn || sortColumn_ == LeechersColumn))
+            applyCurrentSort();
+        return;
+    }
 }
 
 Torrent SearchResultModel::getTorrent(int row) const
@@ -202,8 +246,8 @@ void SearchResultModel::mergeFileResultIntoExisting(const SearchHit& fileResult)
             // A local match for a row a peer answered first proves we do have the
             // torrent, so the row stops being remote (see addResult()).
             if (results_[i].remote && !fileResult.remote) {
-                results_[i].remote = false;
-                results_[i].sourcePeerId.clear();
+                setLocalTorrent(fileResult.torrent);
+                return; // setLocalTorrent already notified all roles, including size hint
             }
             // Emit dataChanged for all columns of this row, including
             // Qt::SizeHintRole so the view recalculates the row height to accommodate

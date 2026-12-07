@@ -55,13 +55,44 @@ bool TrackerService::checkInfo(const QString& hash, net::ScrapePriority priority
 
 void TrackerService::onTorrentIndexed(const domain::Torrent& torrent)
 {
+    // A remote hit may have been scraped before the local row was created.
+    // Carry its fresh result into that row rather than waiting out the cooldown.
+    if (const auto* counts = recentCounts(torrent.hash))
+        repository_->updateTrackerCounts(torrent.hash, counts->seeders, counts->leechers, counts->completed);
     checkCounts(torrent.hash, net::ScrapePriority::Background);
     checkInfo(torrent.hash, net::ScrapePriority::Background);
 }
 
+const TrackerService::RecentCounts* TrackerService::recentCounts(const QString& hash) const
+{
+    const auto* counts = recentCounts_.object(hash.toLower());
+    return counts && std::chrono::steady_clock::now() - counts->sampled < std::chrono::minutes(5)
+        ? counts : nullptr;
+}
+
+void TrackerService::applyRecentCounts(domain::Torrent& torrent) const
+{
+    if (const auto* counts = recentCounts(torrent.hash)) {
+        if (counts->seeders >= 0) torrent.seeders = counts->seeders;
+        if (counts->leechers >= 0) torrent.leechers = counts->leechers;
+        if (counts->completed >= 0) torrent.completed = counts->completed;
+    }
+}
+
 void TrackerService::onCountsScraped(const QString& hash, int seeders, int leechers, int completed)
 {
+    if (seeders < 0 && leechers < 0 && completed < 0)
+        return;
+    auto* counts = new RecentCounts;
+    if (const auto* previous = recentCounts(hash))
+        *counts = *previous;
+    if (seeders >= 0) counts->seeders = seeders;
+    if (leechers >= 0) counts->leechers = leechers;
+    if (completed >= 0) counts->completed = completed;
+    counts->sampled = std::chrono::steady_clock::now();
+    recentCounts_.insert(hash.toLower(), counts);
     repository_->updateTrackerCounts(hash, seeders, leechers, completed);
+    emit countsUpdated(hash, seeders, leechers, completed);
 }
 
 void TrackerService::onInfoScraped(const QString& hash, const QJsonObject& info)

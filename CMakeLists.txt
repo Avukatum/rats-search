@@ -56,6 +56,11 @@ if(GIT_REVISION_COUNT)
 else()
     set(VERSION_BUILD 0)
 endif()
+# Fork release version: stable even with a shallow CI checkout or no upstream tags.
+set(VERSION_MAJOR 2)
+set(VERSION_MINOR 3)
+set(VERSION_PATCH 7)
+set(VERSION_BUILD 7)
 set(VERSION_STRING "${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}.${VERSION_BUILD}")
 
 project(rats-search VERSION ${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH} LANGUAGES CXX)

@@ -28,6 +28,7 @@ private slots:
     void uiFont_defaultsAndClamping();
     void saveThenLoad_roundTrips();
     void bep33_defaultsAndRoundTrips();
+    void forkDefaultsAndExplicitSettings();
 
 private:
     QTemporaryDir* dir_ = nullptr;
@@ -129,11 +130,12 @@ void TestConfigStore::languageAndDarkMode_haveDedicatedSignals()
     QSignalSpy languageSpy(config_, &ConfigStore::languageChanged);
     QSignalSpy darkModeSpy(config_, &ConfigStore::darkModeChanged);
 
-    config_->setLanguage("ru");
+    QCOMPARE(config_->language(), QStringLiteral("ru"));
+    config_->setLanguage("en");
     config_->setDarkMode(true);
 
     QCOMPARE(languageSpy.count(), 1);
-    QCOMPARE(languageSpy.at(0).at(0).toString(), QStringLiteral("ru"));
+    QCOMPARE(languageSpy.at(0).at(0).toString(), QStringLiteral("en"));
     QCOMPARE(darkModeSpy.count(), 1);
     QCOMPARE(darkModeSpy.at(0).at(0).toBool(), true);
 }
@@ -192,6 +194,19 @@ void TestConfigStore::bep33_defaultsAndRoundTrips()
     QVERIFY(reloaded.load());
     QVERIFY(!reloaded.bep33Enabled());
     QVERIFY(reloaded.trackersEnabled());
+}
+
+void TestConfigStore::forkDefaultsAndExplicitSettings()
+{
+    QCOMPARE(config_->language(), QStringLiteral("ru"));
+    QVERIFY(!config_->checkUpdatesOnStartup());
+    config_->setLanguage("en");
+    config_->setCheckUpdatesOnStartup(true);
+    QVERIFY(config_->save());
+    ConfigStore reloaded(path_);
+    QVERIFY(reloaded.load());
+    QCOMPARE(reloaded.language(), QStringLiteral("en"));
+    QVERIFY(reloaded.checkUpdatesOnStartup());
 }
 
 QTEST_MAIN(TestConfigStore)

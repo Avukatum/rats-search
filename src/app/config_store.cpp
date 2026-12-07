@@ -78,9 +78,9 @@ void ConfigStore::setDefaults()
         { "downloadPath", QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) },
 
         // UI
-        { "language", "en" }, { "darkMode", false }, { "uiFontFamily", "" }, { "uiFontScale", kDefaultUiFontScale },
+        { "language", "ru" }, { "darkMode", false }, { "uiFontFamily", "" }, { "uiFontScale", kDefaultUiFontScale },
         { "safeSearch", false }, { "searchHistory", true }, { "trayOnClose", false }, { "trayOnMinimize", true },
-        { "startMinimized", false }, { "confirmExit", true }, { "checkUpdatesOnStartup", true },
+        { "startMinimized", false }, { "confirmExit", true }, { "checkUpdatesOnStartup", false },
 
         // Legal
         { "agreementAccepted", false },
@@ -465,7 +465,7 @@ void ConfigStore::setDownloadPath(const QString& path)
 
 QString ConfigStore::language() const
 {
-    return config_["language"].toString("en");
+    return config_["language"].toString("ru");
 }
 void ConfigStore::setLanguage(const QString& lang)
 {
@@ -555,7 +555,7 @@ void ConfigStore::setStartMinimized(bool enabled)
 
 bool ConfigStore::checkUpdatesOnStartup() const
 {
-    return config_["checkUpdatesOnStartup"].toBool(true);
+    return config_["checkUpdatesOnStartup"].toBool(false);
 }
 void ConfigStore::setCheckUpdatesOnStartup(bool enabled)
 {

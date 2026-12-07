@@ -158,7 +158,8 @@ static void configureLogging(const QString& dataDir)
     logger.set_rotate_on_startup(true); // must precede set_file_logging_enabled()
     logger.set_file_logging_enabled(true);
 #ifdef NDEBUG
-    logger.set_log_level(librats::LogLevel::INFO);
+    logger.set_log_level(qEnvironmentVariableIntValue("RATS_DEBUG") == 1
+            ? librats::LogLevel::DEBUG : librats::LogLevel::INFO);
 #else
     logger.set_log_level(librats::LogLevel::DEBUG);
 #endif

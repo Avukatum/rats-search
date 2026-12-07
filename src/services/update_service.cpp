@@ -26,7 +26,7 @@ namespace rats::service {
 namespace {
 
 // GitHub repository the updater checks by default.
-constexpr char kDefaultRepoOwner[] = "DEgITx";
+constexpr char kDefaultRepoOwner[] = "Avukatum";
 constexpr char kDefaultRepoName[] = "rats-search";
 
 // Milliseconds to wait for an archive extraction subprocess before giving up.

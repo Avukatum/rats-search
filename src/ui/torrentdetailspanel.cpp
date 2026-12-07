@@ -419,6 +419,11 @@ void TorrentDetailsPanel::setApplication(rats::app::Application* app)
     if (auto* trackers = app_->trackers()) {
         connect(
             trackers, &rats::service::TrackerService::infoChecked, this, &TorrentDetailsPanel::onTrackerInfoChecked);
+        connect(trackers, &rats::service::TrackerService::countsUpdated, this,
+            [this](const QString& hash, int seeders, int leechers, int completed) {
+                if (hash.compare(currentHash_, Qt::CaseInsensitive) == 0)
+                    updateTrackerStats(seeders, leechers, completed);
+            });
     }
     if (auto* fav = app_->favorites()) {
         connect(fav, &rats::app::FavoritesStore::favoritesChanged, this, &TorrentDetailsPanel::updateFavoriteButton);
@@ -429,6 +434,8 @@ void TorrentDetailsPanel::setTorrent(const rats::domain::Torrent& torrent)
 {
     currentTorrent_ = torrent;
     currentHash_ = torrent.hash;
+    if (app_ && app_->trackers())
+        app_->trackers()->applyRecentCounts(currentTorrent_);
 
     // Check voted status from the voting service (distributed store).
     hasVoted_ = (app_ && app_->voting()) ? app_->voting()->hasVoted(torrent.hash) : false;
@@ -444,9 +451,9 @@ void TorrentDetailsPanel::setTorrent(const rats::domain::Torrent& torrent)
     contentTypeLabel_->setText(rats::ui::contentTypeIcon(torrent.contentType) + " " + typeName);
 
     // Stats
-    seedersLabel_->setText(QString::number(torrent.seeders));
-    leechersLabel_->setText(QString::number(torrent.leechers));
-    completedLabel_->setText(QString::number(torrent.completed));
+    seedersLabel_->setText(QString::number(currentTorrent_.seeders));
+    leechersLabel_->setText(QString::number(currentTorrent_.leechers));
+    completedLabel_->setText(QString::number(currentTorrent_.completed));
 
     // Info
     sizeLabel_->setText(rats::ui::formatSize(torrent.size));
@@ -780,13 +787,13 @@ QString TorrentDetailsPanel::makeBreakable(const QString& text) const
 
 void TorrentDetailsPanel::updateTrackerStats(int seeders, int leechers, int completed)
 {
-    currentTorrent_.seeders = seeders;
-    currentTorrent_.leechers = leechers;
-    currentTorrent_.completed = completed;
+    if (seeders >= 0) currentTorrent_.seeders = seeders;
+    if (leechers >= 0) currentTorrent_.leechers = leechers;
+    if (completed >= 0) currentTorrent_.completed = completed;
 
-    seedersLabel_->setText(QString::number(seeders));
-    leechersLabel_->setText(QString::number(leechers));
-    completedLabel_->setText(QString::number(completed));
+    seedersLabel_->setText(QString::number(currentTorrent_.seeders));
+    leechersLabel_->setText(QString::number(currentTorrent_.leechers));
+    completedLabel_->setText(QString::number(currentTorrent_.completed));
 }
 
 // ============================================================================

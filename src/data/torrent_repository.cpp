@@ -768,7 +768,10 @@ bool TorrentRepository::mergeInfo(const QString& hash, const QJsonObject& info)
     QJsonObject merged = existing->info;
     for (auto it = info.constBegin(); it != info.constEnd(); ++it)
         merged[it.key()] = it.value();
-    return db_->update(kTorrents, { { "info", merged } }, { { "id", existing->id } });
+    if (!db_->update(kTorrents, { { "info", merged } }, { { "id", existing->id } }))
+        return false;
+    emit torrentUpdated(hash);
+    return true;
 }
 
 bool TorrentRepository::updateClassification(const QString& hash, ContentType type, ContentCategory category)

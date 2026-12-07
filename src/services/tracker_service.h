@@ -4,7 +4,9 @@
 #include "domain/torrent.h"
 #include "net/scrape_queue.h"
 
+#include <QCache>
 #include <QJsonObject>
+#include <chrono>
 #include <QObject>
 #include <QString>
 
@@ -48,11 +50,15 @@ public:
     // checkInfo(), true means infoChecked() follows.
     bool checkCounts(const QString& hash, net::ScrapePriority priority = net::ScrapePriority::Interactive);
     bool checkInfo(const QString& hash, net::ScrapePriority priority = net::ScrapePriority::Interactive);
+    // Apply a recent result to a remote search hit even if no local row exists.
+    void applyRecentCounts(domain::Torrent& torrent) const;
 
 signals:
     // A website-info scrape for `hash` ended, found or not. Anything it found is
     // already in the repository (and announced by its torrentUpdated) by then.
     void infoChecked(const QString& hash);
+    // Unlike repository::torrentUpdated, this also fires for non-local hits.
+    void countsUpdated(const QString& hash, int seeders, int leechers, int completed);
 
 public slots:
     // Wire to IndexingService::torrentIndexed.
@@ -63,6 +69,14 @@ private slots:
     void onInfoScraped(const QString& hash, const QJsonObject& info);
 
 private:
+    struct RecentCounts {
+        int seeders = -1;
+        int leechers = -1;
+        int completed = -1;
+        std::chrono::steady_clock::time_point sampled;
+    };
+    const RecentCounts* recentCounts(const QString& hash) const;
+    QCache<QString, RecentCounts> recentCounts_{1024};
     net::SwarmScraper* swarmScraper_;
     net::TrackerSiteScraper* siteScraper_;
     data::TorrentRepository* repository_;
