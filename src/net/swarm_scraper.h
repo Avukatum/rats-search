@@ -4,9 +4,7 @@
 #include "net/scrape_queue.h"
 #include "net/p2p_transport.h"
 
-#include <QDeadlineTimer>
 #include <QHash>
-#include <QSet>
 
 #include <QObject>
 #include <QString>
@@ -75,17 +73,15 @@ private:
     static constexpr int kMaxPoolThreads = 16; // announce worker threads
 
     void startDhtScrape(const QString& infoHash);
+    // The DHT library owns the deadline/cancellation of an explicit lookup.
+    // The existing ScrapeQueue bounds both tracker and BEP 33 work.
     struct PendingDht {
         std::shared_future<P2PTransport::DhtCounts> future;
-        QDeadlineTimer deadline;
     };
-    static constexpr int kMaxDhtPending = 2;
-    static constexpr int kDhtTimeoutMs = 90000;
     P2PTransport* dhtTransport_ = nullptr; // application owns it; stopped after this scraper
     bool trackerChecksEnabled_ = true;
     bool bep33Enabled_ = false;
     QHash<QString, PendingDht> dhtPending_;
-    QSet<QString> interactiveQueued_;
 
     ScrapeQueue queue_;
 

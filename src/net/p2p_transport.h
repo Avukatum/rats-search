@@ -70,6 +70,7 @@ public:
         int leechers = -1;
         size_t responses = 0;
     };
+    void prepareDhtCounts(const QString& infoHash);
     std::shared_future<DhtCounts> requestDhtCounts(const QString& infoHash);
 
     // Messaging

@@ -45,8 +45,7 @@ void TrackerService::stop()
 
 bool TrackerService::checkCounts(const QString& hash, net::ScrapePriority priority)
 {
-    return (countEnabled_ || (bep33Enabled_ && priority == net::ScrapePriority::Interactive))
-        && swarmScraper_->requestScrape(hash, priority);
+    return (countEnabled_ || bep33Enabled_) && swarmScraper_->requestScrape(hash, priority);
 }
 
 bool TrackerService::checkInfo(const QString& hash, net::ScrapePriority priority)

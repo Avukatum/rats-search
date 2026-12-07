@@ -169,6 +169,7 @@ void Application::applyConfig()
     d_->downloads->setDefaultDownloadPath(c->downloadPath());
     d_->trackers->setCountScrapingEnabled(c->trackersEnabled());
     d_->trackers->setBep33Enabled(c->bep33Enabled());
+    d_->crawler->setBep33Enabled(c->bep33Enabled());
     d_->trackers->setInfoScrapingEnabled(c->trackersEnabled());
     d_->replication->setEnabled(c->p2pReplication());
     // One value drives both: what we actually do when asked, and what we tell

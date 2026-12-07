@@ -282,6 +282,11 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
     const QString peerIp = request.peerIp;
     const uint16_t peerPort = request.peerPort;
 
+    // Mark the temporary magnet before it starts. This sends no new queries.
+    // librats allows passive scrape requests only with a connected BEP 9 source.
+    if (bep33Enabled_)
+        transport_->prepareDhtCounts(infoHash);
+
     // librats manages the temporary torrent, the BEP 9 fetch and the timeout; it
     // invokes this callback exactly once (success or timeout) on a worker thread.
     auto onResult = [this, infoHash, peerIp, peerPort](

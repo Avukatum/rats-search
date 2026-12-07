@@ -592,6 +592,17 @@ bool P2PTransport::isDhtRunning() const
     return d_->dht && d_->dht->is_running();
 }
 
+void P2PTransport::prepareDhtCounts(const QString& infoHash)
+{
+    if (!isDhtRunning()) return;
+    const std::string hex = infoHash.toStdString();
+    if (hex.size() != 40 || !std::all_of(hex.begin(), hex.end(), [](char c) {
+            return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+        })) return;
+    if (auto* client = d_->dht->dht_client())
+        client->prepare_scrape(librats::dht::from_hex(hex));
+}
+
 std::shared_future<P2PTransport::DhtCounts> P2PTransport::requestDhtCounts(const QString& infoHash)
 {
     if (!isDhtRunning())
@@ -607,7 +618,7 @@ std::shared_future<P2PTransport::DhtCounts> P2PTransport::requestDhtCounts(const
     auto promise = std::make_shared<std::promise<DhtCounts>>();
     auto future = promise->get_future().share();
     // The DHT loop callback must not touch the GUI, database, or transport object.
-    const bool started = client->find_peers(librats::dht::from_hex(hex), {},
+    const bool started = client->request_scrape(librats::dht::from_hex(hex),
         [promise](const librats::DhtScrapeStats& stats) {
             auto count = [](const std::optional<double>& value) -> int {
                 if (!value || !std::isfinite(*value) || *value < 0 || *value > (std::numeric_limits<int>::max)())

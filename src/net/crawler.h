@@ -50,6 +50,7 @@ public:
 
     // Tuning
     void setWalkInterval(int intervalMs);
+    void setBep33Enabled(bool enabled) { bep33Enabled_ = enabled; }
 
     // Predicate consulted for each freshly seen info-hash before a BEP 9 metadata
     // fetch is queued: returning true skips the fetch (e.g. the torrent is
@@ -108,6 +109,7 @@ private:
     QTimer* metadataQueueTimer_;
 
     int walkIntervalMs_;
+    bool bep33Enabled_ = false;
 
     std::queue<MetadataRequest> metadataQueue_;
     std::mutex queueMutex_;

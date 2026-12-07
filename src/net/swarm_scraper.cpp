@@ -125,7 +125,6 @@ void SwarmScraper::stop()
 {
     stopping_.store(true);
     queue_.clear();
-    interactiveQueued_.clear();
     dhtPending_.clear();
     // Drop tasks that have not started yet, then wait for the running announces to
     // finish. In-flight tasks check stopping_ before each announce, so they bail
@@ -150,22 +149,15 @@ bool SwarmScraper::requestScrape(const QString& infoHash, ScrapePriority priorit
         return false;
     }
 
-    if (!trackerChecksEnabled_ && (!bep33Enabled_ || priority != ScrapePriority::Interactive))
+    if (!trackerChecksEnabled_ && !bep33Enabled_)
         return false;
 
     switch (queue_.submit(infoHash, priority)) {
     case ScrapeQueue::Outcome::Started:
-        if (priority == ScrapePriority::Interactive)
-            interactiveQueued_.insert(infoHash);
         startScrape(infoHash);
         return true;
     case ScrapeQueue::Outcome::Queued:
-        if (priority == ScrapePriority::Interactive)
-            interactiveQueued_.insert(infoHash);
-        return true;
     case ScrapeQueue::Outcome::Running:
-        if (priority == ScrapePriority::Interactive)
-            startDhtScrape(infoHash);
         return true;
     case ScrapeQueue::Outcome::CoolingDown:
         return false;
@@ -179,20 +171,20 @@ bool SwarmScraper::requestScrape(const QString& infoHash, ScrapePriority priorit
 
 void SwarmScraper::startDhtScrape(const QString& infoHash)
 {
-    if (!bep33Enabled_ || !dhtTransport_ || dhtPending_.contains(infoHash) || dhtPending_.size() >= kMaxDhtPending)
+    if (!bep33Enabled_ || !dhtTransport_ || dhtPending_.contains(infoHash))
         return;
     auto future = dhtTransport_->requestDhtCounts(infoHash);
     if (future.valid()) {
-        dhtPending_.insert(infoHash, PendingDht { std::move(future), QDeadlineTimer(kDhtTimeoutMs) });
-        qInfo() << "BEP33: lookup started" << infoHash;
+        dhtPending_.insert(infoHash, PendingDht { std::move(future) });
+        qInfo() << "BEP33: statistics requested" << infoHash;
     }
 }
 
 void SwarmScraper::startScrape(const QString& infoHash)
 {
-    // First version: only explicit checks (details / API), not crawler indexing.
-    if (interactiveQueued_.remove(infoHash))
-        startDhtScrape(infoHash);
+    // All indexed hashes and interactive requests share the original queue.
+    // The DHT client reuses metadata samples / active traversals when possible.
+    startDhtScrape(infoHash);
     if (!trackerChecksEnabled_) {
         // DHT-only mode: no tracker sockets; finish asynchronously on the Qt thread.
         QTimer::singleShot(0, this, [this, infoHash] {
@@ -254,9 +246,11 @@ void SwarmScraper::onScrapeFinished(const QString& infoHash, bool success, int s
     if (stopping_.load())
         return;
 
-    // All merging happens on the Qt thread. Poll a shared future without ever
-    // blocking the GUI. A duplicate librats lookup can drop its callback;
-    // broken promises, no filters and deadlines all fall back to tracker data.
+    // All merging happens on the Qt thread. Poll the shared future without
+    // blocking the GUI. librats resolves subscribers on completion or deadline,
+    // and destruction of the DHT client breaks any outstanding promises.
+    // Disabling the feature must not keep the tracker result waiting for DHT.
+    if (!bep33Enabled_) dhtPending_.remove(infoHash);
     auto it = dhtPending_.find(infoHash);
     if (it != dhtPending_.end()) {
         if (it->future.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
@@ -275,13 +269,11 @@ void SwarmScraper::onScrapeFinished(const QString& infoHash, bool success, int s
             } catch (const std::future_error&) {
                 qInfo() << "BEP33: lookup ended without result" << infoHash;
             }
-        } else if (!it->deadline.hasExpired()) {
+        } else {
             QTimer::singleShot(200, this, [this, infoHash, success, seeders, leechers, completed] {
                 onScrapeFinished(infoHash, success, seeders, leechers, completed);
             });
             return;
-        } else {
-            qInfo() << "BEP33: lookup timed out" << infoHash;
         }
         dhtPending_.erase(it);
     }
