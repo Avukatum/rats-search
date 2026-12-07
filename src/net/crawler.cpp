@@ -28,6 +28,11 @@
 
 namespace rats::net {
 
+namespace {
+// v11 experiment: shorten only crawler metadata requests, not librats defaults.
+constexpr int CRAWLER_METADATA_TIMEOUT_MS = 30000;
+}
+
 Crawler::Crawler(P2PTransport* transport, QObject* parent)
     : QObject(parent)
     , transport_(transport)
@@ -398,11 +403,11 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
     if (!peerIp.isEmpty() && peerPort > 0) {
         // Fast path: fetch directly from the announcing peer (no DHT search).
         qDebug() << "Fetching metadata for" << infoHash.left(8) << "directly from" << peerIp << ":" << peerPort;
-        bt->get_torrent_metadata_from_peer(infoHash.toStdString(), peerIp.toStdString(), peerPort, onResult);
+        bt->get_torrent_metadata_from_peer(infoHash.toStdString(), peerIp.toStdString(), peerPort, onResult, CRAWLER_METADATA_TIMEOUT_MS);
     } else {
         // Slow path: let librats find peers via the DHT.
         qDebug() << "Fetching metadata for" << infoHash.left(8) << "via DHT search";
-        bt->get_torrent_metadata(infoHash.toStdString(), onResult);
+        bt->get_torrent_metadata(infoHash.toStdString(), onResult, CRAWLER_METADATA_TIMEOUT_MS);
     }
 #else
     Q_UNUSED(request);

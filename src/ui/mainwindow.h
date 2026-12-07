@@ -11,7 +11,7 @@
 #include <QSplitter>
 #include <QStatusBar>
 #include <QSystemTrayIcon>
-#include <QTabWidget>
+#include <QStackedWidget>
 #include <QTimer>
 
 #include "domain/torrent.h"
@@ -33,6 +33,7 @@ class TorrentItemDelegate;
 class TorrentDetailsPanel;
 class QMenu;
 class QToolButton;
+class QTabBar;
 class QSpinBox;
 class QDoubleSpinBox;
 class TopTorrentsWidget;
@@ -115,6 +116,7 @@ private:
     void setupUi();
     void onRefreshDataClicked();
     void updateRefreshButton();
+    void updateRefreshButtonSize();
     void pumpRefreshData();
     void onRefreshPartFinished(const QString& hash, bool counts, bool found);
     void finishRefreshData();
@@ -232,7 +234,8 @@ private:
     // search when something actually changed.
     SearchFilters filtersOnOpen_;
     QTableView* resultsTableView = nullptr;
-    QTabWidget* tabWidget = nullptr;
+    QStackedWidget* tabWidget = nullptr;
+    QTabBar* mainTabBar_ = nullptr;
     QPushButton* refreshDataButton_ = nullptr;
     QStringList refreshHashes_;
     struct RefreshState { bool counts = false; bool info = false; bool found = false; };

@@ -90,7 +90,9 @@
 #include <QStyle>
 #include <QSysInfo>
 #include <QSystemTrayIcon>
-#include <QTabWidget>
+#include <QTabBar>
+#include <QStackedWidget>
+#include <QShortcut>
 #include <QTableView>
 #include <QTextEdit>
 #include <QTimer>
@@ -189,6 +191,7 @@ void MainWindow::applyTheme(bool darkMode)
     }
     theme.setDark(darkMode);
     setStyleSheet(theme.styleSheet());
+    updateRefreshButtonSize();
     // The tray menu is a top-level window that copied the sheet once.
     if (trayMenu) {
         trayMenu->setStyleSheet(styleSheet());
@@ -286,8 +289,18 @@ void MainWindow::setupUi()
     mainSplitter = new QSplitter(Qt::Horizontal, this);
     mainSplitter->setHandleWidth(2);
 
-    tabWidget = new QTabWidget(this);
-    tabWidget->setDocumentMode(false);
+    // Keep the navigation row outside the details splitter. Showing a torrent
+    // card must not move the tabs or the refresh action.
+    mainTabBar_ = new QTabBar(centralWidget);
+    mainTabBar_->setExpanding(false);
+    mainTabBar_->setUsesScrollButtons(true);
+    mainTabBar_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    tabWidget = new QStackedWidget(this);
+    tabWidget->setObjectName("mainTabPages");
+    auto addMainTab = [this](QWidget* page, const QString& title) {
+        tabWidget->addWidget(page);
+        mainTabBar_->addTab(title);
+    };
 
     // Search results tab
     QWidget* searchTab = new QWidget();
@@ -319,27 +332,51 @@ void MainWindow::setupUi()
     resultsTableView->setColumnWidth(4, 120); // Date
 
     searchTabLayout->addWidget(resultsTableView);
-    tabWidget->addTab(searchTab, tr("Search Results"));
+    addMainTab(searchTab, tr("Search Results"));
 
     topTorrentsWidget = new TopTorrentsWidget(this);
-    tabWidget->addTab(topTorrentsWidget, tr("🔥 Top"));
+    addMainTab(topTorrentsWidget, tr("🔥 Top"));
 
     feedWidget = new FeedWidget(this);
-    tabWidget->addTab(feedWidget, tr("📰 Feed"));
+    addMainTab(feedWidget, tr("📰 Feed"));
 
     downloadsWidget = new DownloadsWidget(this);
-    tabWidget->addTab(downloadsWidget, tr("📥 Downloads"));
+    addMainTab(downloadsWidget, tr("📥 Downloads"));
 
     activityWidget = new ActivityWidget(this);
-    tabWidget->addTab(activityWidget, tr("⚡ Activity"));
+    addMainTab(activityWidget, tr("⚡ Activity"));
 
     favoritesWidget = new FavoritesWidget(this);
-    tabWidget->addTab(favoritesWidget, tr("⭐ Favorites"));
+    addMainTab(favoritesWidget, tr("⭐ Favorites"));
 
-    refreshDataButton_ = new QPushButton(tr("Refresh data (mod)"), tabWidget);
-    tabWidget->setCornerWidget(refreshDataButton_, Qt::TopRightCorner);
+    connect(mainTabBar_, &QTabBar::currentChanged, tabWidget, &QStackedWidget::setCurrentIndex);
+    connect(tabWidget, &QStackedWidget::currentChanged, mainTabBar_, &QTabBar::setCurrentIndex);
+
+    // Preserve QTabWidget's keyboard navigation for the separate tab bar.
+    auto* nextTab = new QShortcut(QKeySequence(QKeySequence::NextChild), this);
+    auto* previousTab = new QShortcut(QKeySequence(QKeySequence::PreviousChild), this);
+    connect(nextTab, &QShortcut::activated, this, [this]() {
+        mainTabBar_->setCurrentIndex((mainTabBar_->currentIndex() + 1) % mainTabBar_->count());
+    });
+    connect(previousTab, &QShortcut::activated, this, [this]() {
+        mainTabBar_->setCurrentIndex((mainTabBar_->currentIndex() + mainTabBar_->count() - 1) % mainTabBar_->count());
+    });
+
+    refreshDataButton_ = new QPushButton(tr("Refresh data (mod)"), centralWidget);
+    refreshDataButton_->setObjectName("refreshDataButton");
+    refreshDataButton_->setAutoDefault(false);
+    refreshDataButton_->setCursor(Qt::PointingHandCursor);
+    updateRefreshButtonSize();
     connect(refreshDataButton_, &QPushButton::clicked, this, &MainWindow::onRefreshDataClicked);
     updateRefreshButton();
+
+    auto* tabHeader = new QHBoxLayout();
+    tabHeader->setContentsMargins(0, 0, 0, 0);
+    // The last tab already has a 2px right margin in the shared theme.
+    tabHeader->setSpacing(0);
+    tabHeader->addWidget(mainTabBar_, 0, Qt::AlignVCenter);
+    tabHeader->addWidget(refreshDataButton_, 0, Qt::AlignVCenter);
+    tabHeader->addStretch(1);
 
     mainSplitter->addWidget(tabWidget);
 
@@ -360,7 +397,12 @@ void MainWindow::setupUi()
     filesWidget->hide();
     verticalSplitter->addWidget(filesWidget);
 
-    mainLayout->addWidget(verticalSplitter, 1);
+    auto* tabContent = new QVBoxLayout();
+    tabContent->setContentsMargins(0, 0, 0, 0);
+    tabContent->setSpacing(0);
+    tabContent->addLayout(tabHeader);
+    tabContent->addWidget(verticalSplitter, 1);
+    mainLayout->addLayout(tabContent, 1);
 
     // Remember where the user drags the splitters. A pane collapsed to 0 is not
     // remembered: restored at 0 it would look like the panel had disappeared.
@@ -603,7 +645,7 @@ void MainWindow::connectSearchSignals()
 
 void MainWindow::connectTabSignals()
 {
-    connect(tabWidget, &QTabWidget::currentChanged, this, &MainWindow::onTabChanged);
+    connect(tabWidget, &QStackedWidget::currentChanged, this, &MainWindow::onTabChanged);
     if (auto* trackers = app_->trackers()) {
         connect(trackers, &rats::service::TrackerService::countsChecked, this,
             [this](const QString& hash, bool found) { onRefreshPartFinished(hash, true, found); }, Qt::QueuedConnection);
@@ -1431,21 +1473,39 @@ void MainWindow::onSortOrderChanged(int index)
         performSearch(currentSearchQuery_);
 }
 
+void MainWindow::updateRefreshButtonSize()
+{
+    if (!refreshDataButton_) return;
+    refreshDataButton_->ensurePolished();
+    const QString current = refreshDataButton_->text();
+    int width = 0;
+    // Reserve room for progress without relayout on every completed hash.
+    // Recompute only when setting up the button or applying a new theme/font.
+    for (const QString& label : {tr("Refresh data (mod)"),
+             tr("Stopping (%1/%2)").arg(8888).arg(8888),
+             tr("Stop refresh (%1/%2)").arg(8888).arg(8888)}) {
+        refreshDataButton_->setText(label);
+        width = qMax(width, refreshDataButton_->sizeHint().width());
+    }
+    refreshDataButton_->setText(current);
+    refreshDataButton_->setFixedWidth(width);
+}
+
 void MainWindow::updateRefreshButton()
 {
     if (!refreshDataButton_ || !tabWidget) return;
     const auto* tab = tabWidget->currentWidget();
     const bool eligible = tab && tab != activityWidget && tab != downloadsWidget;
-    refreshDataButton_->setVisible(eligible || refreshRunning_);
     if (refreshRunning_) {
         refreshDataButton_->setText((refreshCancelled_ ? tr("Stopping (%1/%2)") : tr("Stop refresh (%1/%2)"))
             .arg(refreshDone_).arg(refreshHashes_.size()));
         refreshDataButton_->setEnabled(!refreshCancelled_);
-        refreshDataButton_->setToolTip(tr("Data received: %1; no data: %2; skipped: %3. Already submitted requests finish normally.")
-            .arg(refreshFound_).arg(refreshNoData_).arg(refreshSkipped_));
+        refreshDataButton_->setToolTip(refreshDataButton_->text() + QLatin1Char('\n') +
+            tr("Data received: %1; no data: %2; skipped: %3. Already submitted requests finish normally.")
+                .arg(refreshFound_).arg(refreshNoData_).arg(refreshSkipped_));
     } else {
         refreshDataButton_->setText(tr("Refresh data (mod)"));
-        refreshDataButton_->setEnabled(true);
+        refreshDataButton_->setEnabled(eligible);
         const QString hint = tr("Refresh only loaded torrents in this tab, using enabled statistics and website-info sources.");
         refreshDataButton_->setToolTip(refreshSummary_.isEmpty() ? hint : hint + QLatin1Char('\n') + refreshSummary_);
     }

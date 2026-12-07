@@ -764,7 +764,8 @@ QHeaderView::down-arrow {
    Tabs
    ============================================================ */
 
-QTabWidget::pane {
+QTabWidget::pane,
+QStackedWidget#mainTabPages {
     border: 1px solid @border;
     border-radius: 10px;
     background-color: @surface;
@@ -795,6 +796,31 @@ QTabBar::tab:hover:!selected {
 QTabBar::tab:selected {
     background-color: @accentSoft;
     color: @accent;
+}
+
+/* The refresh action shares the tab typography and padding, but remains a button. */
+QPushButton#refreshDataButton {
+    background-color: @accentSoft;
+    color: @accent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-weight: 600;
+    font-size: 12px;
+    min-height: 0;
+}
+
+QPushButton#refreshDataButton:hover {
+    background-color: @accentSoftHover;
+}
+
+QPushButton#refreshDataButton:pressed {
+    background-color: @surfaceActive;
+}
+
+QPushButton#refreshDataButton:disabled {
+    background-color: transparent;
+    color: @textDisabled;
 }
 
 /* ============================================================
