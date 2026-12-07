@@ -219,11 +219,13 @@ void Crawler::processMetadataQueue()
         MetadataRequest request;
         {
             std::lock_guard<std::mutex> lock(queueMutex_);
-            if (!metadataQueue_.empty()) {
-                request = metadataQueue_.front();
-                metadataQueue_.pop();
-            } else if (bep51Enabled_ && !sampleQueue_.empty() &&
-                       activeSampleFetches_.load() < MAX_CONCURRENT_SAMPLE_FETCHES) {
+            const int activeSamples = activeSampleFetches_.load();
+            // Reserve one slot for samples when there is a backlog of announces;
+            // otherwise the experimental path can starve indefinitely.
+            // A second sample may run only when no announce is waiting.
+            if (bep51Enabled_ && !sampleQueue_.empty() &&
+                activeSamples < MAX_CONCURRENT_SAMPLE_FETCHES &&
+                (activeSamples == 0 || metadataQueue_.empty())) {
                 request = sampleQueue_.front();
                 sampleQueue_.pop();
                 queuedSamples_.erase(request.infoHash);
@@ -233,6 +235,9 @@ void Crawler::processMetadataQueue()
                 recentHashes_.insert(request.infoHash);
                 if (recentHashes_.size() > MAX_RECENT_HASHES)
                     recentHashes_.erase(recentHashes_.begin(), std::next(recentHashes_.begin(), recentHashes_.size() / 2));
+            } else if (!metadataQueue_.empty()) {
+                request = metadataQueue_.front();
+                metadataQueue_.pop();
             } else {
                 break;
             }

@@ -36,6 +36,8 @@
 | Раздел | Настройка | По умолчанию |
 | --- | --- | --- |
 | Индексатор | Включить статистику BEP 33 (mod) | Вкл. |
+| Индексатор | Включить активное обнаружение раздач BEP 51 (mod) | Выкл. |
+| Сеть / P2P | Подключаться к P2P-сети Rats Search (mod), перезапуск | Вкл. |
 | Индексатор | Получать описания и обложки (mod) | Вкл. |
 | Сеть / P2P | Получать ленту от пиров (mod) | Вкл. |
 | Сеть / P2P | Импортировать входящие анонсы раздач (mod) | Вкл. |
@@ -72,6 +74,8 @@ Thanks to [DEgITx](https://github.com/DEgITx) and all upstream contributors for 
 | Section | Setting | Default |
 | --- | --- | --- |
 | Indexer | Enable BEP 33 statistics | On |
+| Indexer | Enable BEP 51 active discovery (mod) | Off |
+| Network / P2P | Connect to Rats Search P2P network (mod), restart required | On |
 | Indexer | Enable descriptions and covers | On |
 | Network / P2P | Receive peer feed | On |
 | Network / P2P | Import incoming torrent announcements | On |
