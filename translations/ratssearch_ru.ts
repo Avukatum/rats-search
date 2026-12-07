@@ -1518,8 +1518,8 @@ Do you want to install the update now?</source>
 </context>
 <context>
     <name>SettingsDialog</name>
-    <message><source>Receive peer feed</source><translation>Получать ленту от пиров</translation></message>
-    <message><source>Import incoming torrent announcements</source><translation>Импортировать входящие анонсы раздач</translation></message>
+    <message><source>Receive peer feed</source><translation>Получать ленту от пиров (mod)</translation></message>
+    <message><source>Import incoming torrent announcements</source><translation>Импортировать входящие анонсы раздач (mod)</translation></message>
     <message><source>Enable descriptions and covers</source><translation>Получать описания и обложки</translation></message>
     <message>
         <location filename="../src/ui/settingsdialog.cpp" line="28"/>
@@ -1729,7 +1729,7 @@ Do you want to install the update now?</source>
     </message>
     <message>
         <source>Enable BEP 33 statistics</source>
-        <translation>Включить статистику BEP 33</translation>
+        <translation>Включить статистику BEP 33 (mod)</translation>
     </message>
     <message>
         <source>Estimate seeders and leechers through DHT when opening torrent details or checking via API</source>
