@@ -372,6 +372,12 @@ void TestConfigStore::metadataLimitsRoundTrip()
     QVERIFY(splitReload.load());
     QCOMPARE(splitReload.spiderMetadataGetPeersTimeoutSecs(), 9);
     QCOMPARE(splitReload.spiderMetadataAnnounceSampleTimeoutSecs(), 18);
+    // Changing source flags is not a request to change either deadline.
+    splitReload.fromJson(QJsonObject{{"getPeersDiscoveryEnabled", false}, {"bep51Enabled", true}});
+    QVERIFY(!splitReload.getPeersDiscoveryEnabled());
+    QVERIFY(splitReload.bep51Enabled());
+    QCOMPARE(splitReload.spiderMetadataGetPeersTimeoutSecs(), 9);
+    QCOMPARE(splitReload.spiderMetadataAnnounceSampleTimeoutSecs(), 18);
     QCOMPARE(rats::common::metadataTimeoutForSource(0, 9, 18), 18);
     QCOMPARE(rats::common::metadataTimeoutForSource(1, 9, 18), 9);
     QCOMPARE(rats::common::metadataTimeoutForSource(2, 9, 18), 18);
