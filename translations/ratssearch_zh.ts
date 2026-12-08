@@ -2010,6 +2010,22 @@ Do you want to install the update now?</source>
     <message><source>Spider pool size:</source><translation>爬虫节点池大小：</translation></message>
     <message><source>Maximum number of DHT contacts retained by the spider per address family. Default: 2000.</source><translation>爬虫为每种地址族保留的 DHT 节点的最大数量。默认值：2000。</translation></message>
     <message><source>Connect to Rats Search P2P network</source><translation>连接到 Rats Search P2P 网络</translation></message>
+    <message>
+        <source>get_peers timeout (seconds):</source>
+        <translation>get_peers 超时（秒）：</translation>
+    </message>
+    <message>
+        <source>Total metadata deadline for incoming get_peers, including peer search and connection. Default: 10 seconds.</source>
+        <translation>传入 get_peers 的元数据总时限，包括对等节点搜索和连接。默认：10 秒。</translation>
+    </message>
+    <message>
+        <source>announce_peer / BEP51 timeout (seconds):</source>
+        <translation>announce_peer / BEP51 超时（秒）：</translation>
+    </message>
+    <message>
+        <source>Total metadata deadline for announce_peer and BEP51. Default: 20 seconds.</source>
+        <translation>announce_peer 和 BEP51 的元数据总时限。默认：20 秒。</translation>
+    </message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

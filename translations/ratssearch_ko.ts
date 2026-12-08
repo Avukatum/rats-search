@@ -2010,6 +2010,22 @@ Do you want to install the update now?</source>
     <message><source>Spider pool size:</source><translation>크롤러 풀 크기:</translation></message>
     <message><source>Maximum number of DHT contacts retained by the spider per address family. Default: 2000.</source><translation>주소 패밀리별로 크롤러가 유지하는 DHT 연락처의 최대 수입니다. 기본값: 2000.</translation></message>
     <message><source>Connect to Rats Search P2P network</source><translation>Rats Search P2P 네트워크에 연결</translation></message>
+    <message>
+        <source>get_peers timeout (seconds):</source>
+        <translation>get_peers 시간 제한(초):</translation>
+    </message>
+    <message>
+        <source>Total metadata deadline for incoming get_peers, including peer search and connection. Default: 10 seconds.</source>
+        <translation>수신 get_peers의 메타데이터 전체 시간 제한(피어 검색 및 연결 포함). 기본값: 10초.</translation>
+    </message>
+    <message>
+        <source>announce_peer / BEP51 timeout (seconds):</source>
+        <translation>announce_peer / BEP51 시간 제한(초):</translation>
+    </message>
+    <message>
+        <source>Total metadata deadline for announce_peer and BEP51. Default: 20 seconds.</source>
+        <translation>announce_peer 및 BEP51의 메타데이터 전체 시간 제한. 기본값: 20초.</translation>
+    </message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

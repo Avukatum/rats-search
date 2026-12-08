@@ -2011,6 +2011,22 @@ La aplicación se cerrará y se reiniciará automáticamente.
     <message><source>Spider pool size:</source><translation>Tamaño del grupo del rastreador:</translation></message>
     <message><source>Maximum number of DHT contacts retained by the spider per address family. Default: 2000.</source><translation>Número máximo de contactos DHT que conserva el rastreador por familia de direcciones. Predeterminado: 2000.</translation></message>
     <message><source>Connect to Rats Search P2P network</source><translation>Conectarse a la red P2P de Rats Search</translation></message>
+    <message>
+        <source>get_peers timeout (seconds):</source>
+        <translation>Tiempo límite de get_peers (segundos):</translation>
+    </message>
+    <message>
+        <source>Total metadata deadline for incoming get_peers, including peer search and connection. Default: 10 seconds.</source>
+        <translation>Plazo total de metadatos para get_peers entrantes, incluida la búsqueda de pares y la conexión. Predeterminado: 10 segundos.</translation>
+    </message>
+    <message>
+        <source>announce_peer / BEP51 timeout (seconds):</source>
+        <translation>Tiempo límite de announce_peer / BEP51 (segundos):</translation>
+    </message>
+    <message>
+        <source>Total metadata deadline for announce_peer and BEP51. Default: 20 seconds.</source>
+        <translation>Plazo total de metadatos para announce_peer y BEP51. Predeterminado: 20 segundos.</translation>
+    </message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

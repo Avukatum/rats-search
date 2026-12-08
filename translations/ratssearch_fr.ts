@@ -2011,6 +2011,22 @@ Voulez-vous installer la mise à jour maintenant ?</translation>
     <message><source>Spider pool size:</source><translation>Taille du pool du robot d’indexation :</translation></message>
     <message><source>Maximum number of DHT contacts retained by the spider per address family. Default: 2000.</source><translation>Nombre maximal de contacts DHT conservés par le robot d’indexation pour chaque famille d’adresses. Par défaut : 2000.</translation></message>
     <message><source>Connect to Rats Search P2P network</source><translation>Se connecter au réseau P2P de Rats Search</translation></message>
+    <message>
+        <source>get_peers timeout (seconds):</source>
+        <translation>Délai get_peers (secondes) :</translation>
+    </message>
+    <message>
+        <source>Total metadata deadline for incoming get_peers, including peer search and connection. Default: 10 seconds.</source>
+        <translation>Délai total des métadonnées pour les get_peers entrants, recherche de pairs et connexion comprises. Par défaut : 10 secondes.</translation>
+    </message>
+    <message>
+        <source>announce_peer / BEP51 timeout (seconds):</source>
+        <translation>Délai announce_peer / BEP51 (secondes) :</translation>
+    </message>
+    <message>
+        <source>Total metadata deadline for announce_peer and BEP51. Default: 20 seconds.</source>
+        <translation>Délai total des métadonnées pour announce_peer et BEP51. Par défaut : 20 secondes.</translation>
+    </message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

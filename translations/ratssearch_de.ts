@@ -2011,6 +2011,22 @@ Möchten Sie das Update jetzt installieren?</translation>
     <message><source>Spider pool size:</source><translation>Spider-Poolgröße:</translation></message>
     <message><source>Maximum number of DHT contacts retained by the spider per address family. Default: 2000.</source><translation>Maximale Anzahl von DHT-Kontakten im Spider-Pool je Adressfamilie. Standard: 2000.</translation></message>
     <message><source>Connect to Rats Search P2P network</source><translation>Mit dem Rats Search-P2P-Netzwerk verbinden</translation></message>
+    <message>
+        <source>get_peers timeout (seconds):</source>
+        <translation>get_peers-Zeitlimit (Sekunden):</translation>
+    </message>
+    <message>
+        <source>Total metadata deadline for incoming get_peers, including peer search and connection. Default: 10 seconds.</source>
+        <translation>Gesamtzeitlimit für Metadaten eingehender get_peers, einschließlich Peer-Suche und Verbindung. Standard: 10 Sekunden.</translation>
+    </message>
+    <message>
+        <source>announce_peer / BEP51 timeout (seconds):</source>
+        <translation>announce_peer / BEP51-Zeitlimit (Sekunden):</translation>
+    </message>
+    <message>
+        <source>Total metadata deadline for announce_peer and BEP51. Default: 20 seconds.</source>
+        <translation>Gesamtzeitlimit für Metadaten von announce_peer und BEP51. Standard: 20 Sekunden.</translation>
+    </message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

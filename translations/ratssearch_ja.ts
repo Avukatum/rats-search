@@ -2010,6 +2010,22 @@ Do you want to install the update now?</source>
     <message><source>Spider pool size:</source><translation>クローラープールのサイズ:</translation></message>
     <message><source>Maximum number of DHT contacts retained by the spider per address family. Default: 2000.</source><translation>アドレスファミリーごとにクローラーが保持する DHT ノードの最大数。既定値: 2000。</translation></message>
     <message><source>Connect to Rats Search P2P network</source><translation>Rats Search の P2P ネットワークに接続する</translation></message>
+    <message>
+        <source>get_peers timeout (seconds):</source>
+        <translation>get_peers タイムアウト（秒）：</translation>
+    </message>
+    <message>
+        <source>Total metadata deadline for incoming get_peers, including peer search and connection. Default: 10 seconds.</source>
+        <translation>受信 get_peers のメタデータ取得全体の期限（ピア検索と接続を含む）。既定値：10 秒。</translation>
+    </message>
+    <message>
+        <source>announce_peer / BEP51 timeout (seconds):</source>
+        <translation>announce_peer / BEP51 タイムアウト（秒）：</translation>
+    </message>
+    <message>
+        <source>Total metadata deadline for announce_peer and BEP51. Default: 20 seconds.</source>
+        <translation>announce_peer と BEP51 のメタデータ取得全体の期限。既定値：20 秒。</translation>
+    </message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>
