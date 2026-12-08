@@ -154,7 +154,9 @@ public:
     int spiderWalkInterval() const;
     void setSpiderWalkInterval(int interval);
     int spiderMetadataTimeoutSecs() const;
-    void setSpiderMetadataTimeoutSecs(int seconds);
+    void setSpiderMetadataTimeoutSecs(int seconds); // legacy: sets both deadlines
+    int spiderMetadataGetPeersTimeoutSecs() const;
+    int spiderMetadataAnnounceSampleTimeoutSecs() const;
     int spiderMetadataConcurrency() const;
     void setSpiderMetadataConcurrency(int concurrency);
     int spiderMetadataQueueSize() const;

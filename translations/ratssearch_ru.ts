@@ -2080,6 +2080,22 @@ Do you want to install the update now?</source>
     <message><source>Cyrillic + English</source><translation>Кириллица + английский</translation></message>
     <message><source>Spider pool size:</source><translation>Размер пула паука:</translation></message>
     <message><source>Maximum number of DHT contacts retained by the spider per address family. Default: 2000.</source><translation>Максимальное число DHT-узлов в пуле паука для каждой адресной семьи. По умолчанию: 2000.</translation></message>
+    <message>
+        <source>get_peers timeout (seconds):</source>
+        <translation>Тайм-аут get_peers (сек.):</translation>
+    </message>
+    <message>
+        <source>Total metadata deadline for incoming get_peers, including peer search and connection. Default: 10 seconds.</source>
+        <translation>Общий тайм-аут метаданных для входящих get_peers, включая поиск пиров и соединение. По умолчанию: 10 секунд.</translation>
+    </message>
+    <message>
+        <source>announce_peer / BEP51 timeout (seconds):</source>
+        <translation>Тайм-аут announce_peer / BEP51 (сек.):</translation>
+    </message>
+    <message>
+        <source>Total metadata deadline for announce_peer and BEP51. Default: 20 seconds.</source>
+        <translation>Общий тайм-аут метаданных для announce_peer и BEP51. По умолчанию: 20 секунд.</translation>
+    </message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

@@ -382,10 +382,15 @@ QWidget* SettingsDialog::createIndexerTab()
     walkIntervalSpin_->setToolTip(tr("Interval between DHT walks (lower = faster, more CPU)"));
     perfLayout->addRow(tr("Walk interval:"), walkIntervalSpin_);
 
-    metadataTimeoutSpin_ = new QSpinBox();
-    metadataTimeoutSpin_->setRange(rats::common::kMinMetadataTimeoutSecs, rats::common::kMaxMetadataTimeoutSecs);
-    metadataTimeoutSpin_->setToolTip(tr("Total deadline for new indexer metadata operations, including peer search and connection. Default: 20 seconds."));
-    perfLayout->addRow(tr("Metadata timeout (seconds):"), metadataTimeoutSpin_);
+    metadataGetPeersTimeoutSpin_ = new QSpinBox();
+    metadataGetPeersTimeoutSpin_->setRange(rats::common::kMinMetadataTimeoutSecs, rats::common::kMaxMetadataTimeoutSecs);
+    metadataGetPeersTimeoutSpin_->setToolTip(tr("Total metadata deadline for incoming get_peers, including peer search and connection. Default: 10 seconds."));
+    perfLayout->addRow(tr("get_peers timeout (seconds):"), metadataGetPeersTimeoutSpin_);
+
+    metadataAnnounceSampleTimeoutSpin_ = new QSpinBox();
+    metadataAnnounceSampleTimeoutSpin_->setRange(rats::common::kMinMetadataTimeoutSecs, rats::common::kMaxMetadataTimeoutSecs);
+    metadataAnnounceSampleTimeoutSpin_->setToolTip(tr("Total metadata deadline for announce_peer and BEP51. Default: 20 seconds."));
+    perfLayout->addRow(tr("announce_peer / BEP51 timeout (seconds):"), metadataAnnounceSampleTimeoutSpin_);
 
     metadataConcurrencySpin_ = new QSpinBox();
     metadataConcurrencySpin_->setRange(rats::common::kMinMetadataConcurrency, rats::common::kMaxMetadataConcurrency);
@@ -739,7 +744,8 @@ void SettingsDialog::loadSettings()
     peerFeedCheck_->setChecked(config_->peerFeedEnabled());
     peerAnnouncementsCheck_->setChecked(config_->peerAnnouncementsEnabled());
     walkIntervalSpin_->setValue(config_->spiderWalkInterval());
-    metadataTimeoutSpin_->setValue(config_->spiderMetadataTimeoutSecs());
+    metadataGetPeersTimeoutSpin_->setValue(config_->spiderMetadataGetPeersTimeoutSecs());
+    metadataAnnounceSampleTimeoutSpin_->setValue(config_->spiderMetadataAnnounceSampleTimeoutSecs());
     metadataConcurrencySpin_->setValue(config_->spiderMetadataConcurrency());
     metadataQueueSizeSpin_->setValue(config_->spiderMetadataQueueSize());
     spiderPoolSizeSpin_->setValue(config_->spiderPoolSize());
@@ -835,7 +841,8 @@ void SettingsDialog::saveSettings()
         {"announceDiscoveryEnabled", announceDiscoveryCheck_->isChecked()},
         {"getPeersDiscoveryEnabled", getPeersDiscoveryCheck_->isChecked()},
         {"bep51Enabled", bep51Check_->isChecked()},
-        {"spider.metadataTimeoutSecs", metadataTimeoutSpin_->value()},
+        {"spider.metadataGetPeersTimeoutSecs", metadataGetPeersTimeoutSpin_->value()},
+        {"spider.metadataAnnounceSampleTimeoutSecs", metadataAnnounceSampleTimeoutSpin_->value()},
         {"spider.metadataConcurrency", metadataConcurrencySpin_->value()},
         {"spider.metadataQueueSize", metadataQueueSizeSpin_->value()},
         {"spider.poolSize", spiderPoolSizeSpin_->value()}

@@ -105,7 +105,8 @@ bool Crawler::start()
     emit statusChanged("Active");
     qInfo() << "DHT crawler started successfully; announce" << enabled_[Announce]
             << "get_peers" << enabled_[GetPeers] << "BEP51" << enabled_[Sample]
-            << "metadataTimeoutSecs" << metadataTimeoutSecs_ << "metadataConcurrency" << metadataConcurrency_;
+            << "metadataGetPeersTimeoutSecs" << metadataGetPeersTimeoutSecs_
+            << "metadataAnnounceSampleTimeoutSecs" << metadataAnnounceSampleTimeoutSecs_ << "metadataConcurrency" << metadataConcurrency_;
     return true;
 }
 
@@ -176,19 +177,28 @@ void Crawler::applySpiderPoolCapacity()
 void Crawler::setDiscoveryMode(int timeoutSecs, int concurrency, int queueSize,
                                bool announce, bool getPeers, bool sample, int poolSize)
 {
-    timeoutSecs = qBound(common::kMinMetadataTimeoutSecs, timeoutSecs, common::kMaxMetadataTimeoutSecs);
+    setDiscoveryMode(timeoutSecs, timeoutSecs, concurrency, queueSize, announce, getPeers, sample, poolSize);
+}
+
+void Crawler::setDiscoveryMode(int getPeersTimeoutSecs, int announceSampleTimeoutSecs, int concurrency, int queueSize,
+                               bool announce, bool getPeers, bool sample, int poolSize)
+{
+    getPeersTimeoutSecs = qBound(common::kMinMetadataTimeoutSecs, getPeersTimeoutSecs, common::kMaxMetadataTimeoutSecs);
+    announceSampleTimeoutSecs = qBound(common::kMinMetadataTimeoutSecs, announceSampleTimeoutSecs, common::kMaxMetadataTimeoutSecs);
     concurrency = qBound(common::kMinMetadataConcurrency, concurrency, common::kMaxMetadataConcurrency);
     queueSize = qBound(common::kMinMetadataQueueSize, queueSize, common::kMaxMetadataQueueSize);
     poolSize = qBound(common::kMinSpiderPoolSize, poolSize, common::kMaxSpiderPoolSize);
     const std::array<bool, SourceCount> next{{announce, getPeers, sample}};
     const bool poolNeedsApply = transport_ && transport_->isDhtRunning() &&
         appliedSpiderPoolSize_ != poolSize;
-    if (metadataTimeoutSecs_ == timeoutSecs && metadataConcurrency_ == concurrency &&
+    if (metadataGetPeersTimeoutSecs_ == getPeersTimeoutSecs && metadataAnnounceSampleTimeoutSecs_ == announceSampleTimeoutSecs &&
+        metadataConcurrency_ == concurrency &&
         metadataQueueSize_ == queueSize && enabled_ == next &&
         spiderPoolSize_ == poolSize && !poolNeedsApply) return;
     accountLoad();
     if (modeOpen_) reportDiagnostics(true);
-    metadataTimeoutSecs_ = timeoutSecs;
+    metadataGetPeersTimeoutSecs_ = getPeersTimeoutSecs;
+    metadataAnnounceSampleTimeoutSecs_ = announceSampleTimeoutSecs;
     metadataConcurrency_ = concurrency;
     metadataQueueSize_ = queueSize;
     spiderPoolSize_ = poolSize;
@@ -201,7 +211,8 @@ void Crawler::setDiscoveryMode(int timeoutSecs, int concurrency, int queueSize,
     if (running_ && previous != enabled_) syncDiscoveryCallbacks();
     // Existing jobs keep their deadlines. Shrinking a queue drains naturally;
     // admission refuses new work until it is below the new capacity.
-    qInfo() << "Crawler metadata limits:" << "timeoutSecs" << metadataTimeoutSecs_
+    qInfo() << "Crawler metadata limits:" << "getPeersTimeoutSecs" << metadataGetPeersTimeoutSecs_
+            << "announceSampleTimeoutSecs" << metadataAnnounceSampleTimeoutSecs_
             << "concurrency" << metadataConcurrency_ << "active" << activeFetches_
             << "queueSize" << metadataQueueSize_ << "spiderPoolConfigured" << spiderPoolSize_
             << "spiderPoolApplied" << appliedSpiderPoolSize_;
@@ -217,7 +228,8 @@ void Crawler::beginMode()
     modeCarryOk_.fill(0);
     modeCarryFailed_.fill(0);
     qInfo() << "Crawler mode begin epoch=" << modeEpoch_
-            << "timeoutSecs=" << metadataTimeoutSecs_ << "concurrency=" << metadataConcurrency_
+            << "getPeersTimeoutSecs=" << metadataGetPeersTimeoutSecs_
+            << "announceSampleTimeoutSecs=" << metadataAnnounceSampleTimeoutSecs_ << "concurrency=" << metadataConcurrency_
             << "queueSize=" << metadataQueueSize_ << "samplePause=" << common::samplePauseThreshold(metadataQueueSize_)
             << "spiderPoolConfigured=" << spiderPoolSize_ << "spiderPoolApplied=" << appliedSpiderPoolSize_
             << "announce=" << enabled_[Announce] << "get_peers=" << enabled_[GetPeers]
@@ -234,8 +246,8 @@ void Crawler::setSourceEnabled(Source source, bool enabled)
 {
     auto next = enabled_;
     next[source] = enabled;
-    setDiscoveryMode(metadataTimeoutSecs_, metadataConcurrency_, metadataQueueSize_,
-        next[Announce], next[GetPeers], next[Sample]);
+    setDiscoveryMode(metadataGetPeersTimeoutSecs_, metadataAnnounceSampleTimeoutSecs_, metadataConcurrency_, metadataQueueSize_,
+        next[Announce], next[GetPeers], next[Sample], spiderPoolSize_);
 }
 
 void Crawler::setAnnounceEnabled(bool enabled) { setSourceEnabled(Announce, enabled); }
@@ -328,7 +340,8 @@ void Crawler::reportDiagnostics(bool modeOnly)
             << "fullMs=" << ms(load_.full - before.full) << "idleMs=" << ms(load_.idle - before.idle)
             << "overLimitMs=" << ms(load_.over - before.over)
             << "bep51PausedMs=" << ms(load_.bep51Paused - before.bep51Paused)
-            << "currentLimit=" << metadataConcurrency_ << "currentTimeoutSecs=" << metadataTimeoutSecs_;
+            << "currentLimit=" << metadataConcurrency_ << "currentGetPeersTimeoutSecs=" << metadataGetPeersTimeoutSecs_
+             << "currentAnnounceSampleTimeoutSecs=" << metadataAnnounceSampleTimeoutSecs_;
     };
     if (modeOpen_) {
         qInfo() << "Crawler mode report epoch=" << modeEpoch_ << "final=" << (modeOnly || !running_);
@@ -519,7 +532,8 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
     auto* bt = bittorrent();
     if (!bt) { pendingHashes_.erase(request.infoHash); count(request.source, NoTransport); return; }
     const Source source = request.source;
-    const int timeoutMs = metadataTimeoutSecs_ * 1000;
+    static_assert(Announce == 0 && GetPeers == 1 && Sample == 2, "metadata source order");
+    const int timeoutMs = common::metadataTimeoutForSource(source, metadataGetPeersTimeoutSecs_, metadataAnnounceSampleTimeoutSecs_) * 1000;
     accountLoad();
     ++activeFetches_;
     ++stats_[source].active;
@@ -534,14 +548,14 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
     const uint16_t peerPort = source == Announce ? request.port : 0;
     if (bep33Enabled_) transport_->prepareDhtCounts(hash);
 
-    auto onResult = [this, hash, peerIp, peerPort, source, startedAt, waitMs, startedEpoch](
+    auto onResult = [this, hash, peerIp, peerPort, source, startedAt, waitMs, startedEpoch, timeoutMs](
         const librats::bittorrent::TorrentInfo& info, bool success, const std::string& error) {
         const bool ok = success && info.is_valid();
         const auto fetchMs = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - startedAt).count();
         qInfo() << "Crawler metadata result" << sourceName(source) << hash
                 << (ok ? "ok" : "failed") << "waitMs" << static_cast<qint64>(waitMs)
-                << "fetchMs" << static_cast<qint64>(fetchMs);
+                << "fetchMs" << static_cast<qint64>(fetchMs) << "timeoutMs" << timeoutMs;
         if (!ok) qInfo() << "Failed to get metadata for" << hash << ":" << QString::fromStdString(error);
         const domain::Torrent torrent = ok ? toDomainTorrent(hash, info, peerIp, int(peerPort)) : domain::Torrent{};
         QMetaObject::invokeMethod(this, [this, source, hash, ok, torrent, startedEpoch] {

@@ -116,7 +116,8 @@ private:
 
     // Performance settings
     QSpinBox* walkIntervalSpin_;
-    QSpinBox* metadataTimeoutSpin_;
+    QSpinBox* metadataGetPeersTimeoutSpin_;
+    QSpinBox* metadataAnnounceSampleTimeoutSpin_;
     QSpinBox* metadataConcurrencySpin_;
     QSpinBox* metadataQueueSizeSpin_;
     QSpinBox* spiderPoolSizeSpin_;

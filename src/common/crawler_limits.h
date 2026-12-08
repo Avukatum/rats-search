@@ -6,7 +6,13 @@
 
 namespace rats::common {
 
-inline constexpr int kDefaultMetadataTimeoutSecs = 20;
+inline constexpr int kDefaultMetadataTimeoutSecs = 20; // announce_peer and BEP51
+inline constexpr int kDefaultGetPeersTimeoutSecs = 10;
+// Source order: announce, incoming get_peers, BEP51.
+inline constexpr int metadataTimeoutForSource(int source, int getPeersSecs, int announceSampleSecs)
+{
+    return source == 1 ? getPeersSecs : announceSampleSecs;
+}
 inline constexpr int kMinMetadataTimeoutSecs = 5;
 inline constexpr int kMaxMetadataTimeoutSecs = 120;
 inline constexpr int kDefaultMetadataConcurrency = 10;

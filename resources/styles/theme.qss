@@ -807,23 +807,23 @@ QTabBar::tab:selected {
 }
 
 QPushButton#refreshDataButton {
-    background-color: #EAB308;
+    background-color: #FFFF00;
     color: #201900;
 }
-QPushButton#refreshDataButton:hover:enabled { background-color: #FACC15; }
-QPushButton#refreshDataButton:pressed:enabled { background-color: #CA8A04; }
+QPushButton#refreshDataButton:hover:enabled { background-color: #FFFF66; }
+QPushButton#refreshDataButton:pressed:enabled { background-color: #E6E600; }
 QPushButton#refreshDataButton[refreshPhase="running"] {
-    background-color: #DC2626;
-    color: white;
+    background-color: @danger;
+    color: @refreshDangerText;
 }
-QPushButton#refreshDataButton[refreshPhase="running"]:hover:enabled { background-color: #C81E1E; }
-QPushButton#refreshDataButton[refreshPhase="running"]:pressed:enabled { background-color: #B91C1C; }
+QPushButton#refreshDataButton[refreshPhase="running"]:hover:enabled { background-color: @dangerHover; color: #111827; }
+QPushButton#refreshDataButton[refreshPhase="running"]:pressed:enabled { background-color: @dangerActive; color: white; }
 QPushButton#refreshDataButton:disabled {
     background-color: #808080;
     color: #171717;
 }
 QPushButton#refreshDataButton[refreshPhase="stopping"]:disabled {
-    background-color: #991B1B;
+    background-color: @dangerActive;
     color: white;
 }
 

@@ -31,6 +31,8 @@
     "dangerHover": "#ef4444",
     "dangerActive": "#b91c1c",
 
+    "refreshDangerText": "#ffffff",
+
     "warning": "#c2620a",
 
     "seeders": "#16a34a",

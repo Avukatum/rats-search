@@ -32,11 +32,13 @@ QVariant clampToRange(const QString& key, const QVariant& value)
     if (key == QLatin1String("logMaxSizeMb")) {
         return qBound(common::kMinLogMaxSizeMb, value.toInt(), common::kMaxLogMaxSizeMb);
     }
-    if (key == QLatin1String("spider.metadataTimeoutSecs")) {
+    if (key == QLatin1String("spider.metadataGetPeersTimeoutSecs") ||
+        key == QLatin1String("spider.metadataAnnounceSampleTimeoutSecs")) {
         bool ok = false;
         const int seconds = value.toInt(&ok);
         return ok ? qBound(common::kMinMetadataTimeoutSecs, seconds, common::kMaxMetadataTimeoutSecs)
-                  : common::kDefaultMetadataTimeoutSecs;
+                  : (key == QLatin1String("spider.metadataGetPeersTimeoutSecs")
+                         ? common::kDefaultGetPeersTimeoutSecs : common::kDefaultMetadataTimeoutSecs);
     }
     if (key == QLatin1String("spider.metadataConcurrency")) {
         bool ok = false;
@@ -94,7 +96,8 @@ void ConfigStore::setDefaults()
 
         // Spider
         { "spider", QJsonObject { { "walkInterval", 100 },
-            { "metadataTimeoutSecs", common::kDefaultMetadataTimeoutSecs },
+            { "metadataGetPeersTimeoutSecs", common::kDefaultGetPeersTimeoutSecs },
+            { "metadataAnnounceSampleTimeoutSecs", common::kDefaultMetadataTimeoutSecs },
             { "metadataConcurrency", common::kDefaultMetadataConcurrency },
             { "metadataQueueSize", common::kDefaultMetadataQueueSize },
             { "poolSize", common::kDefaultSpiderPoolSize } } },
@@ -145,6 +148,15 @@ bool ConfigStore::load()
 
     // Merge loaded config with defaults
     QJsonObject loaded = doc.object();
+    // Migrate before merging defaults, so explicit new values always win.
+    QJsonObject spider = loaded.value("spider").toObject();
+    if (spider.contains("metadataTimeoutSecs")) {
+        const auto old = spider.take("metadataTimeoutSecs");
+        if (!spider.contains("metadataGetPeersTimeoutSecs")) spider["metadataGetPeersTimeoutSecs"] = old;
+        if (!spider.contains("metadataAnnounceSampleTimeoutSecs")) spider["metadataAnnounceSampleTimeoutSecs"] = old;
+        loaded["spider"] = spider;
+        dirty_ = true;
+    }
     for (auto it = loaded.begin(); it != loaded.end(); ++it) {
         if (it.value().isObject() && config_.value(it.key()).isObject()) {
             // Merge nested objects
@@ -200,8 +212,10 @@ void ConfigStore::validateAndClamp()
         = QJsonValue::fromVariant(clampToRange("uiFontScale", config_["uiFontScale"].toInt(kDefaultUiFontScale)));
 
     // Repair missing/invalid nested crawler settings without replacing other keys.
-    writeJsonValue("spider.metadataTimeoutSecs", QJsonValue::fromVariant(clampToRange(
-        "spider.metadataTimeoutSecs", readJsonValue("spider.metadataTimeoutSecs").toInt(common::kDefaultMetadataTimeoutSecs))));
+    writeJsonValue("spider.metadataGetPeersTimeoutSecs", QJsonValue::fromVariant(clampToRange(
+        "spider.metadataGetPeersTimeoutSecs", readJsonValue("spider.metadataGetPeersTimeoutSecs").toVariant())));
+    writeJsonValue("spider.metadataAnnounceSampleTimeoutSecs", QJsonValue::fromVariant(clampToRange(
+        "spider.metadataAnnounceSampleTimeoutSecs", readJsonValue("spider.metadataAnnounceSampleTimeoutSecs").toVariant())));
     writeJsonValue("spider.metadataConcurrency", QJsonValue::fromVariant(clampToRange(
         "spider.metadataConcurrency", readJsonValue("spider.metadataConcurrency").toInt(common::kDefaultMetadataConcurrency))));
     writeJsonValue("spider.metadataQueueSize", QJsonValue::fromVariant(clampToRange(
@@ -458,13 +472,22 @@ void ConfigStore::setSpiderWalkInterval(int interval)
 
 int ConfigStore::spiderMetadataTimeoutSecs() const
 {
-    return clampToRange("spider.metadataTimeoutSecs",
-        readJsonValue("spider.metadataTimeoutSecs").toInt(common::kDefaultMetadataTimeoutSecs)).toInt();
+    return spiderMetadataAnnounceSampleTimeoutSecs(); // legacy accessor
 }
 
 void ConfigStore::setSpiderMetadataTimeoutSecs(int seconds)
 {
     setValue("spider.metadataTimeoutSecs", seconds);
+}
+
+int ConfigStore::spiderMetadataGetPeersTimeoutSecs() const
+{
+    return clampToRange("spider.metadataGetPeersTimeoutSecs", readJsonValue("spider.metadataGetPeersTimeoutSecs").toVariant()).toInt();
+}
+
+int ConfigStore::spiderMetadataAnnounceSampleTimeoutSecs() const
+{
+    return clampToRange("spider.metadataAnnounceSampleTimeoutSecs", readJsonValue("spider.metadataAnnounceSampleTimeoutSecs").toVariant()).toInt();
 }
 
 int ConfigStore::spiderMetadataConcurrency() const
@@ -733,7 +756,21 @@ QStringList ConfigStore::fromJson(const QJsonObject& options)
 {
     QStringList changed;
 
-    for (auto it = options.begin(); it != options.end(); ++it) {
+    QJsonObject normalized = options;
+    // Accept nested and dotted spider API forms without replacing unrelated keys.
+    if (normalized.value("spider").isObject()) {
+        const auto nested = normalized.take("spider").toObject();
+        for (auto it = nested.begin(); it != nested.end(); ++it) {
+            const QString key = QStringLiteral("spider.") + it.key();
+            if (!normalized.contains(key)) normalized[key] = it.value();
+        }
+    }
+    if (normalized.contains("spider.metadataTimeoutSecs")) {
+        const auto old = normalized.take("spider.metadataTimeoutSecs");
+        if (!normalized.contains("spider.metadataGetPeersTimeoutSecs")) normalized["spider.metadataGetPeersTimeoutSecs"] = old;
+        if (!normalized.contains("spider.metadataAnnounceSampleTimeoutSecs")) normalized["spider.metadataAnnounceSampleTimeoutSecs"] = old;
+    }
+    for (auto it = normalized.begin(); it != normalized.end(); ++it) {
         if (writeValue(it.key(), it.value().toVariant())) {
             changed.append(it.key());
         }
@@ -771,6 +808,9 @@ bool ConfigStore::writeValue(const QString& key, const QVariant& value)
 
 bool ConfigStore::setValue(const QString& key, const QVariant& value)
 {
+    if (key == QLatin1String("spider.metadataTimeoutSecs") || (key == QLatin1String("spider") && QJsonValue::fromVariant(value).isObject())) {
+        return !fromJson(QJsonObject{{key, QJsonValue::fromVariant(value)}}).isEmpty();
+    }
     if (!writeValue(key, value)) {
         return false;
     }

@@ -302,18 +302,23 @@ void TestConfigStore::migrateOnlyLegacyNameRegex()
 
 void TestConfigStore::metadataLimitsRoundTrip()
 {
+    QCOMPARE(config_->spiderMetadataGetPeersTimeoutSecs(), 10);
+    QCOMPARE(config_->spiderMetadataAnnounceSampleTimeoutSecs(), 20);
     QCOMPARE(config_->spiderMetadataTimeoutSecs(), 20);
     QCOMPARE(config_->spiderMetadataConcurrency(), 10);
     QSignalSpy spy(config_, &ConfigStore::configChanged);
     config_->setSpiderMetadataTimeoutSecs(30);
     config_->setSpiderMetadataConcurrency(15);
     QCOMPARE(spy.count(), 2);
-    QCOMPARE(spy.at(0).at(0).toStringList(), QStringList{"spider.metadataTimeoutSecs"});
+    QCOMPARE(spy.at(0).at(0).toStringList().size(), 2);
+    QVERIFY(spy.at(0).at(0).toStringList().contains("spider.metadataGetPeersTimeoutSecs"));
+    QVERIFY(spy.at(0).at(0).toStringList().contains("spider.metadataAnnounceSampleTimeoutSecs"));
     QCOMPARE(spy.at(1).at(0).toStringList(), QStringList{"spider.metadataConcurrency"});
     QVERIFY(config_->save());
     ConfigStore reloaded(path_);
     QVERIFY(reloaded.load());
     QCOMPARE(reloaded.spiderMetadataTimeoutSecs(), 30);
+    QCOMPARE(reloaded.spiderMetadataGetPeersTimeoutSecs(), 30);
     QCOMPARE(reloaded.spiderMetadataConcurrency(), 15);
     config_->fromJson(QJsonObject{{"spider.metadataTimeoutSecs", 1}, {"spider.metadataConcurrency", 100}});
     QCOMPARE(config_->spiderMetadataTimeoutSecs(), 5);
@@ -336,6 +341,7 @@ void TestConfigStore::metadataLimitsRoundTrip()
     QVERIFY(legacy.load());
     QCOMPARE(legacy.spiderWalkInterval(), 150);
     QCOMPARE(legacy.spiderMetadataTimeoutSecs(), 20);
+    QCOMPARE(legacy.spiderMetadataGetPeersTimeoutSecs(), 10);
     QCOMPARE(legacy.spiderMetadataConcurrency(), 10);
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
     file.write(R"({"spider":{"metadataTimeoutSecs":300,"metadataConcurrency":0}})");
@@ -343,7 +349,32 @@ void TestConfigStore::metadataLimitsRoundTrip()
     ConfigStore invalid(path_);
     QVERIFY(invalid.load());
     QCOMPARE(invalid.spiderMetadataTimeoutSecs(), 120);
+    QCOMPARE(invalid.spiderMetadataGetPeersTimeoutSecs(), 120);
     QCOMPARE(invalid.spiderMetadataConcurrency(), 1);
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    file.write(R"({"spider":{"metadataTimeoutSecs":15,"metadataGetPeersTimeoutSecs":7}})");
+    file.close();
+    ConfigStore mixed(path_);
+    QVERIFY(mixed.load());
+    QCOMPARE(mixed.spiderMetadataGetPeersTimeoutSecs(), 7);
+    QCOMPARE(mixed.spiderMetadataAnnounceSampleTimeoutSecs(), 15);
+    QSignalSpy splitSpy(&mixed, &ConfigStore::configChanged);
+    mixed.fromJson(QJsonObject{{"spider.metadataGetPeersTimeoutSecs", 2}, {"spider.metadataAnnounceSampleTimeoutSecs", 200}});
+    QCOMPARE(splitSpy.count(), 1);
+    QCOMPARE(mixed.spiderMetadataGetPeersTimeoutSecs(), 5);
+    QCOMPARE(mixed.spiderMetadataAnnounceSampleTimeoutSecs(), 120);
+    mixed.fromJson(QJsonObject{{"spider", QJsonObject{{"metadataTimeoutSecs", 18}, {"metadataGetPeersTimeoutSecs", 9}}}});
+    QCOMPARE(mixed.spiderMetadataGetPeersTimeoutSecs(), 9);
+    QCOMPARE(mixed.spiderMetadataAnnounceSampleTimeoutSecs(), 18);
+    QCOMPARE(mixed.spiderMetadataConcurrency(), 10);
+    QVERIFY(mixed.save());
+    ConfigStore splitReload(path_);
+    QVERIFY(splitReload.load());
+    QCOMPARE(splitReload.spiderMetadataGetPeersTimeoutSecs(), 9);
+    QCOMPARE(splitReload.spiderMetadataAnnounceSampleTimeoutSecs(), 18);
+    QCOMPARE(rats::common::metadataTimeoutForSource(0, 9, 18), 18);
+    QCOMPARE(rats::common::metadataTimeoutForSource(1, 9, 18), 9);
+    QCOMPARE(rats::common::metadataTimeoutForSource(2, 9, 18), 18);
 }
 
 void TestConfigStore::metadataQueueSizeRoundTrip()

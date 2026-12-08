@@ -37,6 +37,8 @@ public:
                           bool announce, bool getPeers, bool sample);
     void setDiscoveryMode(int timeoutSecs, int concurrency, int queueSize,
                           bool announce, bool getPeers, bool sample, int poolSize);
+    void setDiscoveryMode(int getPeersTimeoutSecs, int announceSampleTimeoutSecs, int concurrency, int queueSize,
+                          bool announce, bool getPeers, bool sample, int poolSize);
     // Also called once after transport startup, even if indexing is disabled.
     void applySpiderPoolCapacity();
     void setBep33Enabled(bool enabled) { bep33Enabled_ = enabled; }
@@ -107,7 +109,8 @@ private:
     QTimer* ignoreTimer_;
     QTimer* metadataQueueTimer_;
     int walkIntervalMs_ = DEFAULT_WALK_INTERVAL_MS;
-    int metadataTimeoutSecs_ = common::kDefaultMetadataTimeoutSecs;
+    int metadataGetPeersTimeoutSecs_ = common::kDefaultGetPeersTimeoutSecs;
+    int metadataAnnounceSampleTimeoutSecs_ = common::kDefaultMetadataTimeoutSecs;
     int metadataConcurrency_ = common::kDefaultMetadataConcurrency;
     int metadataQueueSize_ = common::kDefaultMetadataQueueSize;
     int spiderPoolSize_ = common::kDefaultSpiderPoolSize;
