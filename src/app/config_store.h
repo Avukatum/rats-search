@@ -159,6 +159,8 @@ public:
     void setSpiderMetadataConcurrency(int concurrency);
     int spiderMetadataQueueSize() const;
     void setSpiderMetadataQueueSize(int size);
+    int spiderPoolSize() const;
+    void setSpiderPoolSize(int size);
 
     // =========================================================================
     // Filter Settings

@@ -87,6 +87,7 @@ bool Crawler::start()
         return false;
     }
     if (!enabled_[Announce] && !enabled_[GetPeers] && !enabled_[Sample]) return false;
+    if (appliedSpiderPoolSize_ != spiderPoolSize_) applySpiderPoolCapacity();
     running_ = true;
     loadTimer_.start();
     lastLoadNs_ = 0;
@@ -157,17 +158,41 @@ void Crawler::setMetadataLimits(int timeoutSecs, int concurrency)
 void Crawler::setDiscoveryMode(int timeoutSecs, int concurrency, int queueSize,
                                bool announce, bool getPeers, bool sample)
 {
+    setDiscoveryMode(timeoutSecs, concurrency, queueSize, announce, getPeers, sample, spiderPoolSize_);
+}
+
+void Crawler::applySpiderPoolCapacity()
+{
+#ifdef RATS_SEARCH_FEATURES
+    if (transport_ && transport_->setSpiderPoolCapacity(spiderPoolSize_)) {
+        appliedSpiderPoolSize_ = spiderPoolSize_;
+    } else {
+        appliedSpiderPoolSize_ = 0; // not acknowledged by all live DHT families
+        qWarning() << "Crawler spider pool capacity not applied:" << spiderPoolSize_;
+    }
+#endif
+}
+
+void Crawler::setDiscoveryMode(int timeoutSecs, int concurrency, int queueSize,
+                               bool announce, bool getPeers, bool sample, int poolSize)
+{
     timeoutSecs = qBound(common::kMinMetadataTimeoutSecs, timeoutSecs, common::kMaxMetadataTimeoutSecs);
     concurrency = qBound(common::kMinMetadataConcurrency, concurrency, common::kMaxMetadataConcurrency);
     queueSize = qBound(common::kMinMetadataQueueSize, queueSize, common::kMaxMetadataQueueSize);
+    poolSize = qBound(common::kMinSpiderPoolSize, poolSize, common::kMaxSpiderPoolSize);
     const std::array<bool, SourceCount> next{{announce, getPeers, sample}};
+    const bool poolNeedsApply = transport_ && transport_->isDhtRunning() &&
+        appliedSpiderPoolSize_ != poolSize;
     if (metadataTimeoutSecs_ == timeoutSecs && metadataConcurrency_ == concurrency &&
-        metadataQueueSize_ == queueSize && enabled_ == next) return;
+        metadataQueueSize_ == queueSize && enabled_ == next &&
+        spiderPoolSize_ == poolSize && !poolNeedsApply) return;
     accountLoad();
     if (modeOpen_) reportDiagnostics(true);
     metadataTimeoutSecs_ = timeoutSecs;
     metadataConcurrency_ = concurrency;
     metadataQueueSize_ = queueSize;
+    spiderPoolSize_ = poolSize;
+    if (poolNeedsApply) applySpiderPoolCapacity();
     const auto previous = enabled_;
     enabled_ = next;
     if (running_) beginMode();
@@ -178,7 +203,8 @@ void Crawler::setDiscoveryMode(int timeoutSecs, int concurrency, int queueSize,
     // admission refuses new work until it is below the new capacity.
     qInfo() << "Crawler metadata limits:" << "timeoutSecs" << metadataTimeoutSecs_
             << "concurrency" << metadataConcurrency_ << "active" << activeFetches_
-            << "queueSize" << metadataQueueSize_;
+            << "queueSize" << metadataQueueSize_ << "spiderPoolConfigured" << spiderPoolSize_
+            << "spiderPoolApplied" << appliedSpiderPoolSize_;
 }
 
 void Crawler::beginMode()
@@ -193,6 +219,7 @@ void Crawler::beginMode()
     qInfo() << "Crawler mode begin epoch=" << modeEpoch_
             << "timeoutSecs=" << metadataTimeoutSecs_ << "concurrency=" << metadataConcurrency_
             << "queueSize=" << metadataQueueSize_ << "samplePause=" << common::samplePauseThreshold(metadataQueueSize_)
+            << "spiderPoolConfigured=" << spiderPoolSize_ << "spiderPoolApplied=" << appliedSpiderPoolSize_
             << "announce=" << enabled_[Announce] << "get_peers=" << enabled_[GetPeers]
             << "BEP51=" << enabled_[Sample]
             << "carryActive=" << activeFetches_
@@ -357,6 +384,7 @@ void Crawler::onIgnoreToggle()
         if (auto* bt = bittorrent())
             qInfo() << "Crawler DHT:" << "routing" << transport_->dhtNodeCount()
                     << "spiderPool" << bt->spider_pool_size()
+                     << "spiderPoolConfigured" << spiderPoolSize_ << "spiderPoolApplied" << appliedSpiderPoolSize_
                     << "visitedEpoch" << bt->spider_visited_count();
 #endif
     }

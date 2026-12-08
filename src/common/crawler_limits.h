@@ -15,6 +15,9 @@ inline constexpr int kMaxMetadataConcurrency = 200;
 inline constexpr int kDefaultMetadataQueueSize = 256;
 inline constexpr int kMinMetadataQueueSize = 16;
 inline constexpr int kMaxMetadataQueueSize = 10000;
+inline constexpr int kDefaultSpiderPoolSize = 2000;
+inline constexpr int kMinSpiderPoolSize = 500;
+inline constexpr int kMaxSpiderPoolSize = 10000;
 inline constexpr int samplePauseThreshold(int queueSize) { return queueSize / 2; }
 
 // Source order: announce, incoming get_peers, BEP51. Targets are relative

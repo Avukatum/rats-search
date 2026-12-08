@@ -35,6 +35,10 @@ public:
     void setMetadataLimits(int timeoutSecs, int concurrency);
     void setDiscoveryMode(int timeoutSecs, int concurrency, int queueSize,
                           bool announce, bool getPeers, bool sample);
+    void setDiscoveryMode(int timeoutSecs, int concurrency, int queueSize,
+                          bool announce, bool getPeers, bool sample, int poolSize);
+    // Also called once after transport startup, even if indexing is disabled.
+    void applySpiderPoolCapacity();
     void setBep33Enabled(bool enabled) { bep33Enabled_ = enabled; }
     void setAnnounceEnabled(bool enabled);
     void setGetPeersEnabled(bool enabled);
@@ -106,6 +110,8 @@ private:
     int metadataTimeoutSecs_ = common::kDefaultMetadataTimeoutSecs;
     int metadataConcurrency_ = common::kDefaultMetadataConcurrency;
     int metadataQueueSize_ = common::kDefaultMetadataQueueSize;
+    int spiderPoolSize_ = common::kDefaultSpiderPoolSize;
+    int appliedSpiderPoolSize_ = 0;
     int nextSmallSource_ = 0;
     bool bep33Enabled_ = false;
     std::array<bool, SourceCount> enabled_{{true, false, false}};

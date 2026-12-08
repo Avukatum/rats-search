@@ -2078,6 +2078,8 @@ Do you want to install the update now?</source>
     <message><source>Maximum log size:</source><translation>Максимальный размер журнала:</translation></message>
     <message><source>* Shared by %1 and its rotated copies (.1 - .%2). Once the limit is reached the oldest entries are dropped. Applies immediately.</source><translation>* Общий лимит для %1 и его архивных копий (.1 – .%2). При достижении лимита самые старые записи удаляются. Применяется сразу.</translation></message>
     <message><source>Cyrillic + English</source><translation>Кириллица + английский</translation></message>
+    <message><source>Spider pool size:</source><translation>Размер пула паука:</translation></message>
+    <message><source>Maximum number of DHT contacts retained by the spider per address family. Default: 2000.</source><translation>Максимальное число DHT-узлов в пуле паука для каждой адресной семьи. По умолчанию: 2000.</translation></message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

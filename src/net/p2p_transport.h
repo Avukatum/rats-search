@@ -66,6 +66,7 @@ public:
     int carriedCircuitCount() const;
     size_t dhtNodeCount() const;
     bool isDhtRunning() const;
+    bool setSpiderPoolCapacity(int capacity);
 
     // Unknown estimates are -1. The future owns only a result, not a Qt object.
     struct DhtCounts {

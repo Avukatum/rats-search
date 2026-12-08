@@ -119,6 +119,7 @@ private:
     QSpinBox* metadataTimeoutSpin_;
     QSpinBox* metadataConcurrencySpin_;
     QSpinBox* metadataQueueSizeSpin_;
+    QSpinBox* spiderPoolSizeSpin_;
 
     // Filter settings
     QSpinBox* maxFilesSpin_;

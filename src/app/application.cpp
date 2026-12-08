@@ -172,7 +172,7 @@ void Application::applyConfig()
     d_->crawler->setBep33Enabled(c->bep33Enabled());
     d_->crawler->setDiscoveryMode(c->spiderMetadataTimeoutSecs(), c->spiderMetadataConcurrency(),
         c->spiderMetadataQueueSize(), c->announceDiscoveryEnabled(), c->getPeersDiscoveryEnabled(),
-        c->bep51Enabled());
+        c->bep51Enabled(), c->spiderPoolSize());
     if (!d_->running) d_->transport->setRatsP2pEnabled(c->ratsP2pEnabled());
     d_->trackers->setInfoScrapingEnabled(c->trackerInfoEnabled());
     d_->replication->setEnabled(c->p2pReplication() && d_->transport->ratsP2pEnabled());
@@ -280,6 +280,7 @@ bool Application::start()
 
     d_->feed->load();
     d_->transport->start();
+    d_->crawler->applySpiderPoolCapacity();
 
     if ((d_->config->indexerEnabled() || d_->options.forceSpider) &&
         (d_->config->announceDiscoveryEnabled() || d_->config->getPeersDiscoveryEnabled() || d_->config->bep51Enabled()))

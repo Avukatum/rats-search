@@ -396,6 +396,12 @@ QWidget* SettingsDialog::createIndexerTab()
     metadataQueueSizeSpin_->setRange(rats::common::kMinMetadataQueueSize, rats::common::kMaxMetadataQueueSize);
     perfLayout->addRow(tr("Source queue size:"), metadataQueueSizeSpin_);
 
+    spiderPoolSizeSpin_ = new QSpinBox();
+    spiderPoolSizeSpin_->setRange(rats::common::kMinSpiderPoolSize, rats::common::kMaxSpiderPoolSize);
+    spiderPoolSizeSpin_->setSingleStep(500);
+    spiderPoolSizeSpin_->setToolTip(tr("Maximum number of DHT contacts retained by the spider per address family. Default: 2000."));
+    perfLayout->addRow(tr("Spider pool size:"), spiderPoolSizeSpin_);
+
     QLabel* perfHint = new QLabel(tr("* Lower walk interval = faster indexing but higher CPU usage"));
     perfHint->setObjectName("hintLabel");
     perfHint->setWordWrap(true);
@@ -736,6 +742,7 @@ void SettingsDialog::loadSettings()
     metadataTimeoutSpin_->setValue(config_->spiderMetadataTimeoutSecs());
     metadataConcurrencySpin_->setValue(config_->spiderMetadataConcurrency());
     metadataQueueSizeSpin_->setValue(config_->spiderMetadataQueueSize());
+    spiderPoolSizeSpin_->setValue(config_->spiderPoolSize());
 
     // Filters
     maxFilesSpin_->setValue(config_->filtersMaxFiles());
@@ -830,7 +837,8 @@ void SettingsDialog::saveSettings()
         {"bep51Enabled", bep51Check_->isChecked()},
         {"spider.metadataTimeoutSecs", metadataTimeoutSpin_->value()},
         {"spider.metadataConcurrency", metadataConcurrencySpin_->value()},
-        {"spider.metadataQueueSize", metadataQueueSizeSpin_->value()}
+        {"spider.metadataQueueSize", metadataQueueSizeSpin_->value()},
+        {"spider.poolSize", spiderPoolSizeSpin_->value()}
     });
     config_->setBep33Enabled(bep33Check_->isChecked());
     config_->setTrackersEnabled(trackersCheck_->isChecked());

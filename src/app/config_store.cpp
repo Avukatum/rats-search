@@ -50,6 +50,12 @@ QVariant clampToRange(const QString& key, const QVariant& value)
         return ok ? qBound(common::kMinMetadataQueueSize, size, common::kMaxMetadataQueueSize)
                   : common::kDefaultMetadataQueueSize;
     }
+    if (key == QLatin1String("spider.poolSize")) {
+        bool ok = false;
+        const int size = value.toInt(&ok);
+        return ok ? qBound(common::kMinSpiderPoolSize, size, common::kMaxSpiderPoolSize)
+                  : common::kDefaultSpiderPoolSize;
+    }
     return value;
 }
 
@@ -90,7 +96,8 @@ void ConfigStore::setDefaults()
         { "spider", QJsonObject { { "walkInterval", 100 },
             { "metadataTimeoutSecs", common::kDefaultMetadataTimeoutSecs },
             { "metadataConcurrency", common::kDefaultMetadataConcurrency },
-            { "metadataQueueSize", common::kDefaultMetadataQueueSize } } },
+            { "metadataQueueSize", common::kDefaultMetadataQueueSize },
+            { "poolSize", common::kDefaultSpiderPoolSize } } },
 
         // Filters
         { "filters",
@@ -199,6 +206,8 @@ void ConfigStore::validateAndClamp()
         "spider.metadataConcurrency", readJsonValue("spider.metadataConcurrency").toInt(common::kDefaultMetadataConcurrency))));
     writeJsonValue("spider.metadataQueueSize", QJsonValue::fromVariant(clampToRange(
         "spider.metadataQueueSize", readJsonValue("spider.metadataQueueSize").toInt(common::kDefaultMetadataQueueSize))));
+    writeJsonValue("spider.poolSize", QJsonValue::fromVariant(clampToRange(
+        "spider.poolSize", readJsonValue("spider.poolSize").toInt(common::kDefaultSpiderPoolSize))));
 
     // Replication needs the replication server. The typed setters keep this
     // invariant on writes; this repairs a config file edited by hand.
@@ -478,6 +487,17 @@ int ConfigStore::spiderMetadataQueueSize() const
 void ConfigStore::setSpiderMetadataQueueSize(int size)
 {
     setValue("spider.metadataQueueSize", size);
+}
+
+int ConfigStore::spiderPoolSize() const
+{
+    return clampToRange("spider.poolSize",
+        readJsonValue("spider.poolSize").toInt(common::kDefaultSpiderPoolSize)).toInt();
+}
+
+void ConfigStore::setSpiderPoolSize(int size)
+{
+    setValue("spider.poolSize", size);
 }
 
 // ============================================================================

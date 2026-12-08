@@ -605,6 +605,16 @@ bool P2PTransport::isDhtRunning() const
     return d_->dht && d_->dht->is_running();
 }
 
+bool P2PTransport::setSpiderPoolCapacity(int capacity)
+{
+#ifdef RATS_SEARCH_FEATURES
+    return isDhtRunning() && d_->dht->set_spider_pool_capacity(static_cast<size_t>(capacity));
+#else
+    Q_UNUSED(capacity);
+    return false;
+#endif
+}
+
 void P2PTransport::prepareDhtCounts(const QString& infoHash)
 {
     if (!isDhtRunning()) return;

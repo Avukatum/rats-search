@@ -39,6 +39,7 @@ private slots:
     void independentDiscoveryRoundTrip();
     void metadataLimitsRoundTrip();
     void metadataQueueSizeRoundTrip();
+    void spiderPoolSizeRoundTrip();
     void replicationDiagnostics();
     void metadataSourceScheduling();
     void crawlerUniqueWindows();
@@ -370,6 +371,37 @@ void TestConfigStore::metadataQueueSizeRoundTrip()
     QCOMPARE(legacy.spiderWalkInterval(), 150);
     QCOMPARE(rats::common::samplePauseThreshold(256), 128);
     QCOMPARE(rats::common::samplePauseThreshold(129), 64);
+}
+
+void TestConfigStore::spiderPoolSizeRoundTrip()
+{
+    QCOMPARE(config_->spiderPoolSize(), 2000);
+    QSignalSpy spy(config_, &ConfigStore::configChanged);
+    config_->setSpiderPoolSize(5000);
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.at(0).at(0).toStringList(), QStringList{"spider.poolSize"});
+    QVERIFY(config_->save());
+    ConfigStore reloaded(path_);
+    QVERIFY(reloaded.load());
+    QCOMPARE(reloaded.spiderPoolSize(), 5000);
+    config_->setSpiderPoolSize(0);
+    QCOMPARE(config_->spiderPoolSize(), 500);
+    config_->fromJson(QJsonObject{{"spider.poolSize", 10001}});
+    QCOMPARE(config_->spiderPoolSize(), 10000);
+    QFile file(path_);
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    file.write(R"({"spider":{"walkInterval":150}})");
+    file.close();
+    ConfigStore legacy(path_);
+    QVERIFY(legacy.load());
+    QCOMPARE(legacy.spiderPoolSize(), 2000);
+    QCOMPARE(legacy.spiderWalkInterval(), 150);
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    file.write(R"({"spider":{"poolSize":12345}})");
+    file.close();
+    ConfigStore invalid(path_);
+    QVERIFY(invalid.load());
+    QCOMPARE(invalid.spiderPoolSize(), 10000);
 }
 
 void TestConfigStore::replicationDiagnostics()
