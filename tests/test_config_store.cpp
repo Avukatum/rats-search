@@ -34,6 +34,7 @@ private slots:
     void forkDefaultsAndExplicitSettings();
     void independentImportAndInfoSettings();
     void bep51AndRatsOverlayRoundTrip();
+    void independentDiscoveryRoundTrip();
     void migrateOnlyLegacyNameRegex();
 
 private:
@@ -250,6 +251,25 @@ void TestConfigStore::bep51AndRatsOverlayRoundTrip()
     QVERIFY(reloaded.bep51Enabled());
     QVERIFY(!reloaded.ratsP2pEnabled());
     QVERIFY(reloaded.indexerEnabled());
+    QVERIFY(reloaded.bep33Enabled());
+}
+
+void TestConfigStore::independentDiscoveryRoundTrip()
+{
+    QVERIFY(config_->announceDiscoveryEnabled());
+    QVERIFY(!config_->getPeersDiscoveryEnabled());
+    config_->setAnnounceDiscoveryEnabled(false);
+    config_->setGetPeersDiscoveryEnabled(true);
+    config_->setBep51Enabled(true);
+    config_->setIndexerEnabled(false);
+    QVERIFY(config_->bep33Enabled());
+    QVERIFY(config_->save());
+    ConfigStore reloaded(path_);
+    QVERIFY(reloaded.load());
+    QVERIFY(!reloaded.announceDiscoveryEnabled());
+    QVERIFY(reloaded.getPeersDiscoveryEnabled());
+    QVERIFY(reloaded.bep51Enabled());
+    QVERIFY(!reloaded.indexerEnabled());
     QVERIFY(reloaded.bep33Enabled());
 }
 

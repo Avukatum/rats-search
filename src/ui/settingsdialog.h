@@ -105,6 +105,8 @@ private:
 
     // Indexer settings
     QCheckBox* indexerCheck_;
+    QCheckBox* announceDiscoveryCheck_;
+    QCheckBox* getPeersDiscoveryCheck_;
     QCheckBox* bep33Check_;
     QCheckBox* bep51Check_;
     QCheckBox* trackersCheck_;

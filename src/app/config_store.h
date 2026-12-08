@@ -109,6 +109,10 @@ public:
     bool indexerEnabled() const;
     void setIndexerEnabled(bool enabled);
 
+    bool announceDiscoveryEnabled() const;
+    void setAnnounceDiscoveryEnabled(bool enabled);
+    bool getPeersDiscoveryEnabled() const;
+    void setGetPeersDiscoveryEnabled(bool enabled);
     bool bep51Enabled() const;
     void setBep51Enabled(bool enabled);
 

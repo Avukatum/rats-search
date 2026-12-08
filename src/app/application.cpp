@@ -170,6 +170,8 @@ void Application::applyConfig()
     d_->trackers->setCountScrapingEnabled(c->trackersEnabled());
     d_->trackers->setBep33Enabled(c->bep33Enabled());
     d_->crawler->setBep33Enabled(c->bep33Enabled());
+    d_->crawler->setAnnounceEnabled(c->announceDiscoveryEnabled());
+    d_->crawler->setGetPeersEnabled(c->getPeersDiscoveryEnabled());
     d_->crawler->setBep51Enabled(c->bep51Enabled());
     if (!d_->running) d_->transport->setRatsP2pEnabled(c->ratsP2pEnabled());
     d_->trackers->setInfoScrapingEnabled(c->trackerInfoEnabled());
@@ -201,7 +203,8 @@ void Application::applyConfig()
     // where start() itself does the initial launch). start()/stop() are
     // idempotent.
     if (d_->running) {
-        if (c->indexerEnabled() || d_->options.forceSpider)
+        if ((c->indexerEnabled() || d_->options.forceSpider) &&
+            (c->announceDiscoveryEnabled() || c->getPeersDiscoveryEnabled() || c->bep51Enabled()))
             d_->crawler->start();
         else
             d_->crawler->stop();
@@ -274,7 +277,8 @@ bool Application::start()
     d_->feed->load();
     d_->transport->start();
 
-    if (d_->config->indexerEnabled() || d_->options.forceSpider)
+    if ((d_->config->indexerEnabled() || d_->options.forceSpider) &&
+        (d_->config->announceDiscoveryEnabled() || d_->config->getPeersDiscoveryEnabled() || d_->config->bep51Enabled()))
         d_->crawler->start();
     if (d_->config->p2pReplication() && d_->transport->ratsP2pEnabled())
         d_->replication->start();

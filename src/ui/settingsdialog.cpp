@@ -342,12 +342,21 @@ QWidget* SettingsDialog::createIndexerTab()
     indexerCheck_->setToolTip(tr("Crawl the DHT network for new torrents"));
     indexerLayout->addRow(indexerCheck_);
 
+    announceDiscoveryCheck_ = new QCheckBox(tr("Passive discovery (announce_peer)"));
+    announceDiscoveryCheck_->setToolTip(tr("Discover hashes from incoming announce_peer messages"));
+    getPeersDiscoveryCheck_ = new QCheckBox(tr("Passive discovery (get_peers)"));
+    getPeersDiscoveryCheck_->setToolTip(tr("Experimental: discover hashes from incoming get_peers queries; the sender is not assumed to be a peer"));
+    bep51Check_ = new QCheckBox(tr("Active discovery (BEP 51)"));
+    bep51Check_->setToolTip(tr("Request info-hash samples from DHT nodes independently of passive discovery"));
+    for (auto* check : {announceDiscoveryCheck_, getPeersDiscoveryCheck_, bep51Check_}) {
+        check->setContentsMargins(20, 0, 0, 0);
+        indexerLayout->addRow(check);
+        check->setEnabled(indexerCheck_->isChecked());
+        connect(indexerCheck_, &QCheckBox::toggled, check, &QCheckBox::setEnabled);
+    }
     bep33Check_ = new QCheckBox(tr("Enable BEP 33 statistics"));
     bep33Check_->setToolTip(tr("Estimate seeders and leechers through DHT when opening torrent details or checking via API"));
     indexerLayout->addRow(bep33Check_);
-    bep51Check_ = new QCheckBox(tr("Enable BEP 51 active discovery (mod)"));
-    bep51Check_->setToolTip(tr("Request info-hash samples from DHT nodes in addition to incoming announces"));
-    indexerLayout->addRow(bep51Check_);
 
     trackersCheck_ = new QCheckBox(tr("Enable tracker checking"));
     trackersCheck_->setToolTip(tr("Check trackers for seeders/leechers info"));
@@ -692,6 +701,10 @@ void SettingsDialog::loadSettings()
 
     // Indexer
     indexerCheck_->setChecked(config_->indexerEnabled());
+    announceDiscoveryCheck_->setChecked(config_->announceDiscoveryEnabled());
+    getPeersDiscoveryCheck_->setChecked(config_->getPeersDiscoveryEnabled());
+    for (auto* check : {announceDiscoveryCheck_, getPeersDiscoveryCheck_, bep51Check_})
+        check->setEnabled(indexerCheck_->isChecked());
     bep33Check_->setChecked(config_->bep33Enabled());
     bep51Check_->setChecked(config_->bep51Enabled());
     trackersCheck_->setChecked(config_->trackersEnabled());
@@ -787,6 +800,8 @@ void SettingsDialog::saveSettings()
 
     // Save Indexer
     config_->setIndexerEnabled(indexerCheck_->isChecked());
+    config_->setAnnounceDiscoveryEnabled(announceDiscoveryCheck_->isChecked());
+    config_->setGetPeersDiscoveryEnabled(getPeersDiscoveryCheck_->isChecked());
     config_->setBep33Enabled(bep33Check_->isChecked());
     config_->setBep51Enabled(bep51Check_->isChecked());
     config_->setTrackersEnabled(trackersCheck_->isChecked());

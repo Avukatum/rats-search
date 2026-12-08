@@ -64,7 +64,7 @@ void ConfigStore::setDefaults()
         { "databaseSharing", true }, { "databaseSnapshotMaxAgeHours", 6 }, { "databaseSnapshotMaxDriftPercent", 10 },
 
         // Indexer
-        { "indexer", true }, { "bep33Enabled", true }, { "bep51Enabled", false }, { "trackers", false }, { "trackerInfo", true }, { "peerFeed", true }, { "peerAnnouncements", true }, { "restApi", false }, { "upnp", true }, { "holePunch", true },
+        { "indexer", true }, { "announceDiscoveryEnabled", true }, { "getPeersDiscoveryEnabled", false }, { "bep33Enabled", true }, { "bep51Enabled", false }, { "trackers", false }, { "trackerInfo", true }, { "peerFeed", true }, { "peerAnnouncements", true }, { "restApi", false }, { "upnp", true }, { "holePunch", true },
         { "relay", true }, { "relayServe", false },
 
         // Spider
@@ -325,6 +325,22 @@ void ConfigStore::setIndexerEnabled(bool enabled)
     setValue("indexer", enabled);
 }
 
+bool ConfigStore::announceDiscoveryEnabled() const
+{
+    return config_["announceDiscoveryEnabled"].toBool(true);
+}
+void ConfigStore::setAnnounceDiscoveryEnabled(bool enabled)
+{
+    setValue("announceDiscoveryEnabled", enabled);
+}
+bool ConfigStore::getPeersDiscoveryEnabled() const
+{
+    return config_["getPeersDiscoveryEnabled"].toBool(false);
+}
+void ConfigStore::setGetPeersDiscoveryEnabled(bool enabled)
+{
+    setValue("getPeersDiscoveryEnabled", enabled);
+}
 bool ConfigStore::bep51Enabled() const
 {
     return config_["bep51Enabled"].toBool(false);
