@@ -19,9 +19,10 @@ constexpr int kTorrentsPerPeer = 5;
 } // namespace
 
 ReplicationService::ReplicationService(net::P2PTransport* transport, QObject* parent)
-    : QObject(parent), transport_(transport), timer_(new QTimer(this)), interval_(kInitialIntervalMs)
+    : QObject(parent), transport_(transport), timer_(new QTimer(this)), diagnosticsTimer_(new QTimer(this)), interval_(kInitialIntervalMs)
 {
     connect(timer_, &QTimer::timeout, this, &ReplicationService::performCycle);
+    connect(diagnosticsTimer_, &QTimer::timeout, this, &ReplicationService::reportDiagnostics);
 }
 
 void ReplicationService::setEnabled(bool enabled)
@@ -38,6 +39,8 @@ void ReplicationService::start()
     interval_ = kInitialIntervalMs;
     receivedThisCycle_ = 0;
     timer_->start(interval_);
+    diagnosticsClock_.start();
+    diagnosticsTimer_->start(60000);
     qInfo() << "[Replication] started, interval" << interval_ << "ms";
 }
 
@@ -46,7 +49,35 @@ void ReplicationService::stop()
     if (!timer_->isActive())
         return;
     timer_->stop();
+    diagnosticsTimer_->stop();
+    reportDiagnostics();
+    diagnosticsClock_.invalidate();
     qInfo() << "[Replication] stopped, total replicated:" << totalReplicated_;
+}
+
+void ReplicationService::recordImport(const QString& hash, common::ReplicationDiagnostics::Outcome outcome)
+{
+    minuteDiagnostics_.record(hash, outcome);
+    sessionDiagnostics_.record(hash, outcome);
+}
+
+void ReplicationService::reportDiagnostics()
+{
+    if (!diagnosticsClock_.isValid()) return;
+    const qint64 elapsed = diagnosticsClock_.restart();
+    diagnosticSessionMs_ += elapsed;
+    const auto report = [](const char* scope, const common::ReplicationDiagnostics& d, qint64 span) {
+        using D = common::ReplicationDiagnostics;
+        qInfo().noquote() << "Replication admission" << scope << "spanMs=" << span
+            << "received=" << d.received << "unique=" << d.unique()
+            << "uniqueCapped=" << d.capped << "invalid=" << d.outcomes[D::Invalid]
+            << "alreadyIndexed=" << d.outcomes[D::Existing] << "filtered=" << d.outcomes[D::Filtered]
+            << "indexError=" << d.outcomes[D::Error] << "indexed=" << d.outcomes[D::Indexed]
+            << "indexedPerHour=" << (span > 0 ? 3600000.0 * double(d.outcomes[D::Indexed]) / span : 0.0);
+    };
+    report("minute", minuteDiagnostics_, elapsed);
+    report("session", sessionDiagnostics_, diagnosticSessionMs_);
+    minuteDiagnostics_.reset();
 }
 
 void ReplicationService::performCycle()

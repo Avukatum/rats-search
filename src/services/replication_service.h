@@ -2,6 +2,8 @@
 #define RATS_SERVICE_REPLICATION_SERVICE_H
 
 #include <QObject>
+#include <QElapsedTimer>
+#include "common/crawler_diagnostics.h"
 #include <atomic>
 
 class QTimer;
@@ -28,12 +30,18 @@ public:
 
     // Called by the peer API each time a replicated torrent is inserted.
     void notifyReceived() { ++receivedThisCycle_; }
+    void recordImport(const QString& hash, common::ReplicationDiagnostics::Outcome outcome);
 
 private:
     void performCycle();
+    void reportDiagnostics();
 
     net::P2PTransport* transport_;
     QTimer* timer_;
+    QTimer* diagnosticsTimer_;
+    QElapsedTimer diagnosticsClock_;
+    qint64 diagnosticSessionMs_ = 0;
+    common::ReplicationDiagnostics minuteDiagnostics_{20000}, sessionDiagnostics_{250000};
     int interval_;
     // Reset at the start of every cycle; drives the adaptive interval.
     std::atomic<int> receivedThisCycle_ { 0 };

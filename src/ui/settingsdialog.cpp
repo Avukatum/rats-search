@@ -1,3 +1,4 @@
+#include <QJsonObject>
 #include "settingsdialog.h"
 #include "app/application.h"
 #include "app/config_store.h"
@@ -387,6 +388,10 @@ QWidget* SettingsDialog::createIndexerTab()
     metadataConcurrencySpin_->setToolTip(tr("Maximum simultaneous indexer metadata operations across all discovery sources. Default: 10. Higher values increase network load."));
     perfLayout->addRow(tr("Parallel metadata operations:"), metadataConcurrencySpin_);
 
+    metadataQueueSizeSpin_ = new QSpinBox();
+    metadataQueueSizeSpin_->setRange(rats::common::kMinMetadataQueueSize, rats::common::kMaxMetadataQueueSize);
+    perfLayout->addRow(tr("Source queue size:"), metadataQueueSizeSpin_);
+
     QLabel* perfHint = new QLabel(tr("* Lower walk interval = faster indexing but higher CPU usage"));
     perfHint->setObjectName("hintLabel");
     perfHint->setWordWrap(true);
@@ -725,6 +730,7 @@ void SettingsDialog::loadSettings()
     walkIntervalSpin_->setValue(config_->spiderWalkInterval());
     metadataTimeoutSpin_->setValue(config_->spiderMetadataTimeoutSecs());
     metadataConcurrencySpin_->setValue(config_->spiderMetadataConcurrency());
+    metadataQueueSizeSpin_->setValue(config_->spiderMetadataQueueSize());
 
     // Filters
     maxFilesSpin_->setValue(config_->filtersMaxFiles());
@@ -813,17 +819,20 @@ void SettingsDialog::saveSettings()
 
     // Save Indexer
     config_->setIndexerEnabled(indexerCheck_->isChecked());
-    config_->setAnnounceDiscoveryEnabled(announceDiscoveryCheck_->isChecked());
-    config_->setGetPeersDiscoveryEnabled(getPeersDiscoveryCheck_->isChecked());
+    config_->fromJson(QJsonObject{
+        {"announceDiscoveryEnabled", announceDiscoveryCheck_->isChecked()},
+        {"getPeersDiscoveryEnabled", getPeersDiscoveryCheck_->isChecked()},
+        {"bep51Enabled", bep51Check_->isChecked()},
+        {"spider.metadataTimeoutSecs", metadataTimeoutSpin_->value()},
+        {"spider.metadataConcurrency", metadataConcurrencySpin_->value()},
+        {"spider.metadataQueueSize", metadataQueueSizeSpin_->value()}
+    });
     config_->setBep33Enabled(bep33Check_->isChecked());
-    config_->setBep51Enabled(bep51Check_->isChecked());
     config_->setTrackersEnabled(trackersCheck_->isChecked());
     config_->setTrackerInfoEnabled(trackerInfoCheck_->isChecked());
     config_->setPeerFeedEnabled(peerFeedCheck_->isChecked());
     config_->setPeerAnnouncementsEnabled(peerAnnouncementsCheck_->isChecked());
     config_->setSpiderWalkInterval(walkIntervalSpin_->value());
-    config_->setSpiderMetadataTimeoutSecs(metadataTimeoutSpin_->value());
-    config_->setSpiderMetadataConcurrency(metadataConcurrencySpin_->value());
 
     // Save Filters
     config_->setFiltersMaxFiles(maxFilesSpin_->value());

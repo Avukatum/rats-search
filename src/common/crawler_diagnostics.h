@@ -2,6 +2,7 @@
 #define RATS_COMMON_CRAWLER_DIAGNOSTICS_H
 
 #include <QHash>
+#include <QSet>
 #include <QString>
 #include <QtGlobal>
 #include <array>
@@ -37,6 +38,30 @@ private:
     bool capped_ = false;
     QHash<QString, unsigned> masks_;
     std::array<std::array<quint64, 4>, 3> counts_{};
+};
+
+// Random-torrent replication only. Distinct counts remain bounded.
+struct ReplicationDiagnostics {
+    enum Outcome { Invalid, Existing, Filtered, Error, Indexed, OutcomeCount };
+    explicit ReplicationDiagnostics(int cap) : cap_(cap) {}
+    void record(const QString& hash, Outcome outcome)
+    {
+        ++received;
+        ++outcomes[outcome];
+        if (outcome == Invalid) return;
+        const QString key = hash.toLower();
+        if (hashes_.contains(key)) return;
+        if (hashes_.size() >= cap_) { capped = true; return; }
+        hashes_.insert(key);
+    }
+    qsizetype unique() const { return hashes_.size(); }
+    void reset() { received = 0; outcomes = {}; hashes_.clear(); capped = false; }
+    quint64 received = 0;
+    std::array<quint64, OutcomeCount> outcomes{};
+    bool capped = false;
+private:
+    int cap_;
+    QSet<QString> hashes_;
 };
 
 // Integral of a piecewise constant scheduler state, in nanoseconds.

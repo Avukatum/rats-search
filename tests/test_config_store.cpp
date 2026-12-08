@@ -38,6 +38,8 @@ private slots:
     void bep51AndRatsOverlayRoundTrip();
     void independentDiscoveryRoundTrip();
     void metadataLimitsRoundTrip();
+    void metadataQueueSizeRoundTrip();
+    void replicationDiagnostics();
     void metadataSourceScheduling();
     void crawlerUniqueWindows();
     void crawlerLoadIntegral();
@@ -335,6 +337,52 @@ void TestConfigStore::metadataLimitsRoundTrip()
     QVERIFY(invalid.load());
     QCOMPARE(invalid.spiderMetadataTimeoutSecs(), 120);
     QCOMPARE(invalid.spiderMetadataConcurrency(), 1);
+}
+
+void TestConfigStore::metadataQueueSizeRoundTrip()
+{
+    QCOMPARE(config_->spiderMetadataQueueSize(), 256);
+    QSignalSpy spy(config_, &ConfigStore::configChanged);
+    config_->setSpiderMetadataQueueSize(512);
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.at(0).at(0).toStringList(), QStringList{"spider.metadataQueueSize"});
+    QVERIFY(config_->save());
+    ConfigStore reloaded(path_);
+    QVERIFY(reloaded.load());
+    QCOMPARE(reloaded.spiderMetadataQueueSize(), 512);
+    config_->setSpiderMetadataQueueSize(0);
+    QCOMPARE(config_->spiderMetadataQueueSize(), 16);
+    config_->fromJson(QJsonObject{{"spider.metadataQueueSize", 10001}});
+    QCOMPARE(config_->spiderMetadataQueueSize(), 10000);
+    QFile file(path_);
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    file.write(R"({"spider":{"walkInterval":150}})");
+    file.close();
+    ConfigStore legacy(path_);
+    QVERIFY(legacy.load());
+    QCOMPARE(legacy.spiderMetadataQueueSize(), 256);
+    QCOMPARE(legacy.spiderWalkInterval(), 150);
+    QCOMPARE(rats::common::samplePauseThreshold(256), 128);
+    QCOMPARE(rats::common::samplePauseThreshold(129), 64);
+}
+
+void TestConfigStore::replicationDiagnostics()
+{
+    using D = rats::common::ReplicationDiagnostics;
+    D d(2);
+    d.record("A", D::Indexed);
+    d.record("a", D::Existing);
+    d.record("B", D::Filtered);
+    d.record("C", D::Error);
+    d.record("", D::Invalid);
+    QCOMPARE(d.received, quint64(5));
+    QCOMPARE(d.unique(), qsizetype(2));
+    QVERIFY(d.capped);
+    for (int i = 0; i < D::OutcomeCount; ++i) QCOMPARE(d.outcomes[i], quint64(1));
+    d.reset();
+    QCOMPARE(d.received, quint64(0));
+    QCOMPARE(d.unique(), qsizetype(0));
+    QVERIFY(!d.capped);
 }
 
 void TestConfigStore::metadataSourceScheduling()

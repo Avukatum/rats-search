@@ -170,9 +170,9 @@ void Application::applyConfig()
     d_->trackers->setCountScrapingEnabled(c->trackersEnabled());
     d_->trackers->setBep33Enabled(c->bep33Enabled());
     d_->crawler->setBep33Enabled(c->bep33Enabled());
-    d_->crawler->setAnnounceEnabled(c->announceDiscoveryEnabled());
-    d_->crawler->setGetPeersEnabled(c->getPeersDiscoveryEnabled());
-    d_->crawler->setBep51Enabled(c->bep51Enabled());
+    d_->crawler->setDiscoveryMode(c->spiderMetadataTimeoutSecs(), c->spiderMetadataConcurrency(),
+        c->spiderMetadataQueueSize(), c->announceDiscoveryEnabled(), c->getPeersDiscoveryEnabled(),
+        c->bep51Enabled());
     if (!d_->running) d_->transport->setRatsP2pEnabled(c->ratsP2pEnabled());
     d_->trackers->setInfoScrapingEnabled(c->trackerInfoEnabled());
     d_->replication->setEnabled(c->p2pReplication() && d_->transport->ratsP2pEnabled());
@@ -193,7 +193,6 @@ void Application::applyConfig()
     d_->transport->setRelayEnabled(c->relayEnabled());
     d_->transport->setRelayServeEnabled(c->relayServeEnabled());
     d_->crawler->setWalkInterval(c->spiderWalkInterval());
-    d_->crawler->setMetadataLimits(c->spiderMetadataTimeoutSecs(), c->spiderMetadataConcurrency());
     // Re-derives the rotation threshold, so lowering the budget starts capping
     // the current file immediately instead of at the next launch.
     common::applyLogSizeBudget(c->logMaxSizeMb());

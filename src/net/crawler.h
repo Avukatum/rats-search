@@ -33,6 +33,8 @@ public:
     bool isRunning() const;
     void setWalkInterval(int intervalMs);
     void setMetadataLimits(int timeoutSecs, int concurrency);
+    void setDiscoveryMode(int timeoutSecs, int concurrency, int queueSize,
+                          bool announce, bool getPeers, bool sample);
     void setBep33Enabled(bool enabled) { bep33Enabled_ = enabled; }
     void setAnnounceEnabled(bool enabled);
     void setGetPeersEnabled(bool enabled);
@@ -73,8 +75,9 @@ private:
     using Counters = std::array<std::array<quint64, DiagnosticCount>, SourceCount>;
     void observeUnique(const QString& hash, Source source, int group);
     void accountLoad();
-    void reportDiagnostics();
-    static size_t queueLimit(Source source);
+    void reportDiagnostics(bool modeOnly = false);
+    void beginMode();
+    size_t queueLimit(Source source) const;
     void count(Source source, Diagnostic reason) { ++diagnostics_[source][reason]; }
 
     static const char* sourceName(Source source);
@@ -90,9 +93,6 @@ private:
     static constexpr int DEFAULT_WALK_INTERVAL_MS = 100;
     static constexpr int DEFAULT_IGNORE_INTERVAL_MS = 1000;
     static constexpr int METADATA_QUEUE_INTERVAL_MS = 100;
-    static constexpr size_t MAX_SAMPLE_QUEUE = 128;
-    static constexpr size_t MAX_GET_PEERS_QUEUE = 128;
-    static constexpr size_t MAX_ANNOUNCE_QUEUE = 512;
     static constexpr size_t MAX_RECENT_HASHES = 10000;
 
     P2PTransport* transport_;
@@ -105,6 +105,7 @@ private:
     int walkIntervalMs_ = DEFAULT_WALK_INTERVAL_MS;
     int metadataTimeoutSecs_ = common::kDefaultMetadataTimeoutSecs;
     int metadataConcurrency_ = common::kDefaultMetadataConcurrency;
+    int metadataQueueSize_ = common::kDefaultMetadataQueueSize;
     int nextSmallSource_ = 0;
     bool bep33Enabled_ = false;
     std::array<bool, SourceCount> enabled_{{true, false, false}};
@@ -112,7 +113,12 @@ private:
     std::array<Stats, SourceCount> stats_;
     Counters diagnostics_{}, minuteBaseline_{}, hourBaseline_{};
     common::CrawlerUniqueWindow minuteUnique_{20000}, hourUnique_{150000}, sessionUnique_{250000};
-    common::CrawlerLoad load_{}, minuteLoad_{}, hourLoad_{};
+    common::CrawlerLoad load_{}, minuteLoad_{}, hourLoad_{}, modeLoad_{};
+    Counters modeBaseline_{};
+    common::CrawlerUniqueWindow modeUnique_{250000};
+    quint64 modeEpoch_ = 0;
+    bool modeOpen_ = false;
+    std::array<quint64, SourceCount> modeCarryOk_{}, modeCarryFailed_{};
     QElapsedTimer loadTimer_;
     qint64 lastLoadNs_ = 0;
     std::array<unsigned, SourceCount> overflowSamples_{};

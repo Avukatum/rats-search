@@ -12,6 +12,10 @@ inline constexpr int kMaxMetadataTimeoutSecs = 120;
 inline constexpr int kDefaultMetadataConcurrency = 10;
 inline constexpr int kMinMetadataConcurrency = 1;
 inline constexpr int kMaxMetadataConcurrency = 50;
+inline constexpr int kDefaultMetadataQueueSize = 256;
+inline constexpr int kMinMetadataQueueSize = 16;
+inline constexpr int kMaxMetadataQueueSize = 10000;
+inline constexpr int samplePauseThreshold(int queueSize) { return queueSize / 2; }
 
 // Source order: announce, incoming get_peers, BEP51. Targets are relative
 // weights, not reservations. At ten slots this preserves the original

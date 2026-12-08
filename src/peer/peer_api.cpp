@@ -354,8 +354,12 @@ void PeerApi::handleRandomTorrentsResponse(const QString& peerId, const QJsonObj
     const QJsonArray torrents = data["torrents"].toArray();
     int inserted = 0;
     for (const QJsonValue& v : torrents) {
-        if (v.isObject() && insertFromPeer(v.toObject(), /*trackReplication*/ true))
-            ++inserted;
+        if (v.isObject()) {
+            if (insertFromPeer(v.toObject(), /*trackReplication*/ true, /*diagnoseRandom*/ true))
+                ++inserted;
+        } else if (app_->replication()) {
+            app_->replication()->recordImport(QString{}, common::ReplicationDiagnostics::Invalid);
+        }
     }
     if (inserted > 0)
         qInfo() << "[PeerApi] replicated" << inserted << "torrents from" << shortId(peerId);
@@ -429,13 +433,20 @@ void PeerApi::onPeerConnected(const QString& peerId)
 // Insertion (single write path)
 // ============================================================================
 
-bool PeerApi::insertFromPeer(const QJsonObject& data, bool trackReplication)
+bool PeerApi::insertFromPeer(const QJsonObject& data, bool trackReplication, bool diagnoseRandom)
 {
+    using D = common::ReplicationDiagnostics;
     domain::Torrent torrent = domain::codec::torrentFromJson(data);
-    if (torrent.hash.length() != 40)
+    const QString hash = torrent.hash;
+    if (torrent.hash.length() != 40) {
+        if (diagnoseRandom && app_->replication()) app_->replication()->recordImport(hash, D::Invalid);
         return false;
+    }
 
     const service::IndexingService::Result result = app_->indexing()->insert(std::move(torrent), /*checkAutomatically*/ false);
+    if (diagnoseRandom && app_->replication())
+        app_->replication()->recordImport(hash, result.success ? (result.alreadyExists ? D::Existing : D::Indexed)
+            : (result.error.startsWith(QStringLiteral("Rejected: ")) ? D::Filtered : D::Error));
     if (!result.success || result.alreadyExists)
         return false;
 

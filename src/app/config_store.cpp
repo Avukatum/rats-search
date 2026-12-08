@@ -44,6 +44,12 @@ QVariant clampToRange(const QString& key, const QVariant& value)
         return ok ? qBound(common::kMinMetadataConcurrency, concurrency, common::kMaxMetadataConcurrency)
                   : common::kDefaultMetadataConcurrency;
     }
+    if (key == QLatin1String("spider.metadataQueueSize")) {
+        bool ok = false;
+        const int size = value.toInt(&ok);
+        return ok ? qBound(common::kMinMetadataQueueSize, size, common::kMaxMetadataQueueSize)
+                  : common::kDefaultMetadataQueueSize;
+    }
     return value;
 }
 
@@ -83,7 +89,8 @@ void ConfigStore::setDefaults()
         // Spider
         { "spider", QJsonObject { { "walkInterval", 100 },
             { "metadataTimeoutSecs", common::kDefaultMetadataTimeoutSecs },
-            { "metadataConcurrency", common::kDefaultMetadataConcurrency } } },
+            { "metadataConcurrency", common::kDefaultMetadataConcurrency },
+            { "metadataQueueSize", common::kDefaultMetadataQueueSize } } },
 
         // Filters
         { "filters",
@@ -190,6 +197,8 @@ void ConfigStore::validateAndClamp()
         "spider.metadataTimeoutSecs", readJsonValue("spider.metadataTimeoutSecs").toInt(common::kDefaultMetadataTimeoutSecs))));
     writeJsonValue("spider.metadataConcurrency", QJsonValue::fromVariant(clampToRange(
         "spider.metadataConcurrency", readJsonValue("spider.metadataConcurrency").toInt(common::kDefaultMetadataConcurrency))));
+    writeJsonValue("spider.metadataQueueSize", QJsonValue::fromVariant(clampToRange(
+        "spider.metadataQueueSize", readJsonValue("spider.metadataQueueSize").toInt(common::kDefaultMetadataQueueSize))));
 
     // Replication needs the replication server. The typed setters keep this
     // invariant on writes; this repairs a config file edited by hand.
@@ -458,6 +467,17 @@ int ConfigStore::spiderMetadataConcurrency() const
 void ConfigStore::setSpiderMetadataConcurrency(int concurrency)
 {
     setValue("spider.metadataConcurrency", concurrency);
+}
+
+int ConfigStore::spiderMetadataQueueSize() const
+{
+    return clampToRange("spider.metadataQueueSize",
+        readJsonValue("spider.metadataQueueSize").toInt(common::kDefaultMetadataQueueSize)).toInt();
+}
+
+void ConfigStore::setSpiderMetadataQueueSize(int size)
+{
+    setValue("spider.metadataQueueSize", size);
 }
 
 // ============================================================================

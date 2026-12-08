@@ -157,6 +157,8 @@ public:
     void setSpiderMetadataTimeoutSecs(int seconds);
     int spiderMetadataConcurrency() const;
     void setSpiderMetadataConcurrency(int concurrency);
+    int spiderMetadataQueueSize() const;
+    void setSpiderMetadataQueueSize(int size);
 
     // =========================================================================
     // Filter Settings

@@ -1803,6 +1803,10 @@ Do you want to install the update now?</source>
         <translation>Параллельных операций:</translation>
     </message>
     <message>
+        <source>Source queue size:</source>
+        <translation>Размер очереди источников:</translation>
+    </message>
+    <message>
         <source>Maximum simultaneous indexer metadata operations across all discovery sources. Default: 10. Higher values increase network load.</source>
         <translation>Общий лимит одновременных операций получения метаданных по всем источникам. По умолчанию: 10. Большие значения повышают нагрузку на сеть.</translation>
     </message>

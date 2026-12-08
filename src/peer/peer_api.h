@@ -84,7 +84,7 @@ private:
     // Insert one received torrent through IndexingService (the single write
     // path). Returns true only when a genuinely new torrent was stored. When
     // trackReplication is set, a new insert also pings ReplicationService.
-    bool insertFromPeer(const QJsonObject& data, bool trackReplication);
+    bool insertFromPeer(const QJsonObject& data, bool trackReplication, bool diagnoseRandom = false);
 
     app::Application* app_;
 };

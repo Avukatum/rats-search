@@ -90,6 +90,7 @@ bool Crawler::start()
     running_ = true;
     loadTimer_.start();
     lastLoadNs_ = 0;
+    beginMode();
 #ifdef RATS_SEARCH_FEATURES
     auto* bt = bittorrent();
     bt->set_spider_ignore(false);
@@ -133,6 +134,7 @@ void Crawler::stop()
 #endif
     for (int i = 0; i < SourceCount; ++i) clearQueue(static_cast<Source>(i));
     reportDiagnostics(); // partial final window; in-flight completions keep their existing result logs
+    modeOpen_ = false;
     // In-flight operations complete normally; the transport drains them at shutdown.
     emit statusChanged("Stopped");
     qInfo() << "DHT crawler stopped. Total discovered:" << discoveredCount_;
@@ -148,27 +150,65 @@ void Crawler::setWalkInterval(int intervalMs)
 
 void Crawler::setMetadataLimits(int timeoutSecs, int concurrency)
 {
+    setDiscoveryMode(timeoutSecs, concurrency, metadataQueueSize_,
+        enabled_[Announce], enabled_[GetPeers], enabled_[Sample]);
+}
+
+void Crawler::setDiscoveryMode(int timeoutSecs, int concurrency, int queueSize,
+                               bool announce, bool getPeers, bool sample)
+{
     timeoutSecs = qBound(common::kMinMetadataTimeoutSecs, timeoutSecs, common::kMaxMetadataTimeoutSecs);
     concurrency = qBound(common::kMinMetadataConcurrency, concurrency, common::kMaxMetadataConcurrency);
-    if (metadataTimeoutSecs_ == timeoutSecs && metadataConcurrency_ == concurrency) return;
+    queueSize = qBound(common::kMinMetadataQueueSize, queueSize, common::kMaxMetadataQueueSize);
+    const std::array<bool, SourceCount> next{{announce, getPeers, sample}};
+    if (metadataTimeoutSecs_ == timeoutSecs && metadataConcurrency_ == concurrency &&
+        metadataQueueSize_ == queueSize && enabled_ == next) return;
     accountLoad();
+    if (modeOpen_) reportDiagnostics(true);
     metadataTimeoutSecs_ = timeoutSecs;
     metadataConcurrency_ = concurrency;
-    // The existing 100 ms queue timer applies the new limit. In-flight
-    // operations keep their original deadline and are never cancelled here.
+    metadataQueueSize_ = queueSize;
+    const auto previous = enabled_;
+    enabled_ = next;
+    if (running_) beginMode();
+    for (int i = 0; i < SourceCount; ++i)
+        if (previous[i] && !enabled_[i]) clearQueue(static_cast<Source>(i));
+    if (running_ && previous != enabled_) syncDiscoveryCallbacks();
+    // Existing jobs keep their deadlines. Shrinking a queue drains naturally;
+    // admission refuses new work until it is below the new capacity.
     qInfo() << "Crawler metadata limits:" << "timeoutSecs" << metadataTimeoutSecs_
-            << "concurrency" << metadataConcurrency_ << "active" << activeFetches_;
+            << "concurrency" << metadataConcurrency_ << "active" << activeFetches_
+            << "queueSize" << metadataQueueSize_;
+}
+
+void Crawler::beginMode()
+{
+    ++modeEpoch_;
+    modeOpen_ = true;
+    modeBaseline_ = diagnostics_;
+    modeLoad_ = load_;
+    modeUnique_.reset();
+    modeCarryOk_.fill(0);
+    modeCarryFailed_.fill(0);
+    qInfo() << "Crawler mode begin epoch=" << modeEpoch_
+            << "timeoutSecs=" << metadataTimeoutSecs_ << "concurrency=" << metadataConcurrency_
+            << "queueSize=" << metadataQueueSize_ << "samplePause=" << common::samplePauseThreshold(metadataQueueSize_)
+            << "announce=" << enabled_[Announce] << "get_peers=" << enabled_[GetPeers]
+            << "BEP51=" << enabled_[Sample]
+            << "carryActive=" << activeFetches_
+            << "carryWaitingAnnounce=" << queues_[Announce].size()
+            << "carryWaitingGetPeers=" << queues_[GetPeers].size()
+            << "carryWaitingBEP51=" << queues_[Sample].size();
 }
 
 void Crawler::setKnownHashFilter(KnownHashFilter filter) { knownHashFilter_ = std::move(filter); }
 
 void Crawler::setSourceEnabled(Source source, bool enabled)
 {
-    if (enabled_[source] == enabled) return;
-    accountLoad();
-    enabled_[source] = enabled;
-    if (!enabled) clearQueue(source);
-    if (running_) syncDiscoveryCallbacks();
+    auto next = enabled_;
+    next[source] = enabled;
+    setDiscoveryMode(metadataTimeoutSecs_, metadataConcurrency_, metadataQueueSize_,
+        next[Announce], next[GetPeers], next[Sample]);
 }
 
 void Crawler::setAnnounceEnabled(bool enabled) { setSourceEnabled(Announce, enabled); }
@@ -180,16 +220,15 @@ void Crawler::onSpiderWalk()
 #ifdef RATS_SEARCH_FEATURES
     if (!running_) return;
     if (auto* bt = bittorrent()) {
-        bt->spider_walk(enabled_[Sample] && queues_[Sample].size() < MAX_SAMPLE_QUEUE / 2,
+        bt->spider_walk(enabled_[Sample] && queues_[Sample].size() < size_t(common::samplePauseThreshold(metadataQueueSize_)),
                         enabled_[Announce] || enabled_[GetPeers]);
     }
 #endif
 }
 
-size_t Crawler::queueLimit(Source source)
+size_t Crawler::queueLimit(Source) const
 {
-    return source == Announce ? MAX_ANNOUNCE_QUEUE :
-           source == GetPeers ? MAX_GET_PEERS_QUEUE : MAX_SAMPLE_QUEUE;
+    return size_t(metadataQueueSize_);
 }
 
 void Crawler::observeUnique(const QString& hash, Source source, int group)
@@ -197,6 +236,7 @@ void Crawler::observeUnique(const QString& hash, Source source, int group)
     minuteUnique_.record(hash, source, group);
     hourUnique_.record(hash, source, group);
     sessionUnique_.record(hash, source, group);
+    if (modeOpen_) modeUnique_.record(hash, source, group);
 }
 
 void Crawler::accountLoad()
@@ -212,10 +252,10 @@ void Crawler::accountLoad()
         limits[i] = int(queueLimit(static_cast<Source>(i)));
     }
     load_.add(elapsed, activeFetches_, metadataConcurrency_, active, waiting, limits,
-              enabled_[Sample] && queues_[Sample].size() >= MAX_SAMPLE_QUEUE / 2);
+              enabled_[Sample] && queues_[Sample].size() >= size_t(common::samplePauseThreshold(metadataQueueSize_)));
 }
 
-void Crawler::reportDiagnostics()
+void Crawler::reportDiagnostics(bool modeOnly)
 {
     accountLoad();
     static constexpr const char* names[] = {
@@ -261,6 +301,14 @@ void Crawler::reportDiagnostics()
             << "bep51PausedMs=" << ms(load_.bep51Paused - before.bep51Paused)
             << "currentLimit=" << metadataConcurrency_ << "currentTimeoutSecs=" << metadataTimeoutSecs_;
     };
+    if (modeOpen_) {
+        qInfo() << "Crawler mode report epoch=" << modeEpoch_ << "final=" << (modeOnly || !running_);
+        report("mode", modeBaseline_, modeUnique_, modeLoad_);
+        for (int i = 0; i < SourceCount; ++i)
+            qInfo() << "Crawler mode carry epoch=" << modeEpoch_ << sourceName(static_cast<Source>(i))
+                    << "ok=" << modeCarryOk_[i] << "failed=" << modeCarryFailed_[i];
+    }
+    if (modeOnly) return;
     report("minute", minuteBaseline_, minuteUnique_, minuteLoad_);
     report("hour", hourBaseline_, hourUnique_, hourLoad_);
     report("session", Counters{}, sessionUnique_, common::CrawlerLoad{});
@@ -449,13 +497,14 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
     count(source, Started);
     activeHashes_.insert(request.infoHash);
     const auto startedAt = std::chrono::steady_clock::now();
+    const quint64 startedEpoch = modeEpoch_;
     const auto waitMs = std::chrono::duration_cast<std::chrono::milliseconds>(startedAt - request.queuedAt).count();
     const auto hash = request.infoHash;
     const QString peerIp = source == Announce ? request.ip : QString{};
     const uint16_t peerPort = source == Announce ? request.port : 0;
     if (bep33Enabled_) transport_->prepareDhtCounts(hash);
 
-    auto onResult = [this, hash, peerIp, peerPort, source, startedAt, waitMs](
+    auto onResult = [this, hash, peerIp, peerPort, source, startedAt, waitMs, startedEpoch](
         const librats::bittorrent::TorrentInfo& info, bool success, const std::string& error) {
         const bool ok = success && info.is_valid();
         const auto fetchMs = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -465,8 +514,14 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
                 << "fetchMs" << static_cast<qint64>(fetchMs);
         if (!ok) qInfo() << "Failed to get metadata for" << hash << ":" << QString::fromStdString(error);
         const domain::Torrent torrent = ok ? toDomainTorrent(hash, info, peerIp, int(peerPort)) : domain::Torrent{};
-        QMetaObject::invokeMethod(this, [this, source, hash, ok, torrent] {
+        QMetaObject::invokeMethod(this, [this, source, hash, ok, torrent, startedEpoch] {
             accountLoad();
+            if (modeOpen_ && startedEpoch != modeEpoch_) {
+                ++(ok ? modeCarryOk_[source] : modeCarryFailed_[source]);
+                qInfo() << "Crawler mode crossing" << sourceName(source) << hash
+                        << "startedEpoch=" << startedEpoch << "completedEpoch=" << modeEpoch_
+                        << "ok=" << ok;
+            }
             --activeFetches_;
             --stats_[source].active;
             activeHashes_.erase(hash);
