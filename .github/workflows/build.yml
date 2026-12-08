@@ -222,8 +222,6 @@ jobs:
           foreach ($key in $smokeEnv) {
             $oldEnv[$key] = [Environment]::GetEnvironmentVariable($key, "Process")
           }
-          $stdout = Join-Path $smokeDir "version.stdout.txt"
-          $stderr = Join-Path $smokeDir "version.stderr.txt"
           try {
             $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
             foreach ($key in @("QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QML2_IMPORT_PATH", "QML_IMPORT_PATH")) {
@@ -231,21 +229,43 @@ jobs:
             }
             $env:QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES = "1"
             $exe = Join-Path $smokeDir "RedSearch\RatsSearch.exe"
-            $proc = Start-Process -FilePath $exe -ArgumentList "--console", "--version" -WorkingDirectory (Split-Path $exe) -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
-            $timedOut = -not $proc.WaitForExit(30000)
-            if ($timedOut) {
-              $proc.Kill()
-              $proc.WaitForExit()
+
+            # Start-Process -PassThru in Windows PowerShell 5.1 can lose ExitCode
+            # for a short-lived GUI process. Own the native process handle via
+            # System.Diagnostics.Process instead of looking it up by PID.
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $exe
+            $psi.Arguments = "--console --version"
+            $psi.WorkingDirectory = Split-Path $exe
+            $psi.UseShellExecute = $false
+            $psi.CreateNoWindow = $true
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+
+            $proc = New-Object System.Diagnostics.Process
+            $proc.StartInfo = $psi
+            try {
+              if (-not $proc.Start()) { throw "Could not start portable executable" }
+              $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
+              $stderrTask = $proc.StandardError.ReadToEndAsync()
+              if (-not $proc.WaitForExit(30000)) {
+                if (-not $proc.HasExited) { $proc.Kill() }
+                throw "Portable executable smoke test timed out"
+              }
+              $exitCode = $proc.ExitCode
+              if (-not $stdoutTask.Wait(5000) -or -not $stderrTask.Wait(5000)) {
+                throw "Portable executable output did not close"
+              }
+              $versionOutput = $stdoutTask.Result
+              Write-Host "Portable version output: $versionOutput"
+              if ($stderrTask.Result) { Write-Host "Portable stderr: $($stderrTask.Result)" }
+              Write-Host "Portable exit code: $exitCode"
+              if ($null -eq $exitCode) { throw "Portable executable exit code is unavailable" }
+              if ($exitCode -ne 0) { throw "Portable executable exited with code $exitCode" }
+              if ($versionOutput -notmatch 'Rats Search\s+\d+\.\d+\.\d+\.\d+') { throw "Portable executable did not print its version" }
+            } finally {
+              $proc.Dispose()
             }
-            $versionOutput = Get-Content -LiteralPath $stdout -Raw
-            Write-Host "Portable version output: $versionOutput"
-            if ((Get-Item -LiteralPath $stderr).Length -gt 0) {
-              Write-Host "Portable stderr:"
-              Get-Content -LiteralPath $stderr
-            }
-            if ($timedOut) { throw "Portable executable smoke test timed out" }
-            if ($proc.ExitCode -ne 0) { throw "Portable executable exited with code $($proc.ExitCode)" }
-            if ($versionOutput -notmatch 'Rats Search\s+\d+\.\d+\.\d+\.\d+') { throw "Portable executable did not print its version" }
           } finally {
             foreach ($key in $smokeEnv) {
               [Environment]::SetEnvironmentVariable($key, $oldEnv[$key], "Process")
