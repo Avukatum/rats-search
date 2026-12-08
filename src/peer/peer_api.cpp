@@ -446,7 +446,8 @@ bool PeerApi::insertFromPeer(const QJsonObject& data, bool trackReplication, boo
     const service::IndexingService::Result result = app_->indexing()->insert(std::move(torrent), /*checkAutomatically*/ false);
     if (diagnoseRandom && app_->replication())
         app_->replication()->recordImport(hash, result.success ? (result.alreadyExists ? D::Existing : D::Indexed)
-            : (result.error.startsWith(QStringLiteral("Rejected: ")) ? D::Filtered : D::Error));
+            : (result.error == QStringLiteral("Invalid hash") ? D::Invalid
+            : (result.error.startsWith(QStringLiteral("Rejected: ")) ? D::Filtered : D::Error)));
     if (!result.success || result.alreadyExists)
         return false;
 

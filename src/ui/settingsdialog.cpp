@@ -818,8 +818,8 @@ void SettingsDialog::saveSettings()
     config_->setDatabaseSharing(databaseSharingCheck_->isChecked());
 
     // Save Indexer
-    config_->setIndexerEnabled(indexerCheck_->isChecked());
     config_->fromJson(QJsonObject{
+        {"indexer", indexerCheck_->isChecked()},
         {"announceDiscoveryEnabled", announceDiscoveryCheck_->isChecked()},
         {"getPeersDiscoveryEnabled", getPeersDiscoveryCheck_->isChecked()},
         {"bep51Enabled", bep51Check_->isChecked()},

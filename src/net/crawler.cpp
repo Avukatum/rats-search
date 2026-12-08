@@ -268,6 +268,8 @@ void Crawler::reportDiagnostics(bool modeOnly)
     const auto report = [&](const char* scope, const Counters& baseline,
                             const common::CrawlerUniqueWindow& unique, const common::CrawlerLoad& before) {
         const auto ms = [](quint64 ns) { return ns / 1000000; };
+        const QString scopeLabel = QLatin1String(scope) == QLatin1String("mode")
+            ? QStringLiteral("mode epoch=%1").arg(modeEpoch_) : QString::fromLatin1(scope);
         const quint64 span = load_.elapsed - before.elapsed;
         for (int i = 0; i <= SourceCount; ++i) {
             const char* name = i == SourceCount ? "all" : sourceName(static_cast<Source>(i));
@@ -278,12 +280,12 @@ void Crawler::reportDiagnostics(bool modeOnly)
                     if (i == SourceCount || i == k) n += diagnostics_[k][j] - baseline[k][j];
                 fields << QString::fromLatin1(names[j]) + "=" + QString::number(n);
             }
-            qInfo().noquote() << "Crawler admission" << scope << name << "spanMs=" << ms(span)
+            qInfo().noquote() << "Crawler admission" << scopeLabel << name << "spanMs=" << ms(span)
                 << fields.join(QLatin1Char(' ')) << "unique=" << unique.count(0, i)
                 << "uniqueQueued=" << unique.count(1, i) << "uniqueFullCandidate=" << unique.count(2, i)
                 << "uniqueCapped=" << unique.capped();
             if (i < SourceCount) {
-                qInfo() << "Crawler queue load" << scope << name << "spanMs=" << ms(span)
+                qInfo().noquote() << "Crawler queue load" << scopeLabel << name << "spanMs=" << ms(span)
                     << "busySlotMs=" << ms(load_.sourceBusy[i] - before.sourceBusy[i])
                     << "waitingItemMs=" << ms(load_.waitingArea[i] - before.waitingArea[i])
                     << "nonemptyMs=" << ms(load_.nonempty[i] - before.nonempty[i])
@@ -292,7 +294,7 @@ void Crawler::reportDiagnostics(bool modeOnly)
             }
         }
         const quint64 busy = load_.busy - before.busy, capacity = load_.capacity - before.capacity;
-        qInfo() << "Crawler slot load" << scope << "spanMs=" << ms(span)
+        qInfo().noquote() << "Crawler slot load" << scopeLabel << "spanMs=" << ms(span)
             << "busySlotMs=" << ms(busy) << "capacitySlotMs=" << ms(capacity)
             << "avgActive=" << (span ? double(busy) / double(span) : 0.0)
             << "utilizationPct=" << (capacity ? 100.0 * double(busy) / double(capacity) : 0.0)
