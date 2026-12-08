@@ -777,45 +777,35 @@ QTabBar {
     qproperty-drawBase: 0;
 }
 
-QTabBar::tab {
+QTabBar::tab,
+QPushButton#refreshDataButton {
     background-color: transparent;
     color: @textMuted;
     border: 1px solid transparent;
     border-radius: 8px;
     padding: 8px 16px;
-    margin-right: 2px;
     font-weight: 600;
     font-size: 12px;
 }
 
-QTabBar::tab:hover:!selected {
+QTabBar::tab {
+    margin-right: 2px;
+}
+
+QPushButton#refreshDataButton {
+    min-height: 0;
+}
+
+QTabBar::tab:hover:!selected,
+QPushButton#refreshDataButton:hover {
     background-color: @surfaceHover;
     color: @text;
 }
 
-QTabBar::tab:selected {
-    background-color: @accentSoft;
-    color: @accent;
-}
-
-/* The refresh action shares the tab typography and padding, but remains a button. */
-QPushButton#refreshDataButton {
-    background-color: @accentSoft;
-    color: @accent;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    padding: 8px 16px;
-    font-weight: 600;
-    font-size: 12px;
-    min-height: 0;
-}
-
-QPushButton#refreshDataButton:hover {
-    background-color: @accentSoftHover;
-}
-
+QTabBar::tab:selected,
 QPushButton#refreshDataButton:pressed {
-    background-color: @surfaceActive;
+    background-color: @accentSoft;
+    color: @accent;
 }
 
 QPushButton#refreshDataButton:disabled {

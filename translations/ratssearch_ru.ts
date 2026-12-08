@@ -1791,6 +1791,22 @@ Do you want to install the update now?</source>
         <translation>Интервал обхода:</translation>
     </message>
     <message>
+        <source>Metadata timeout (seconds):</source>
+        <translation>Тайм-аут метаданных (сек.):</translation>
+    </message>
+    <message>
+        <source>Total deadline for new indexer metadata operations, including peer search and connection. Default: 20 seconds.</source>
+        <translation>Общий тайм-аут новых операций индексатора, включая поиск пиров и соединение. По умолчанию: 20 секунд.</translation>
+    </message>
+    <message>
+        <source>Parallel metadata operations:</source>
+        <translation>Параллельных операций:</translation>
+    </message>
+    <message>
+        <source>Maximum simultaneous indexer metadata operations across all discovery sources. Default: 10. Higher values increase network load.</source>
+        <translation>Общий лимит одновременных операций получения метаданных по всем источникам. По умолчанию: 10. Большие значения повышают нагрузку на сеть.</translation>
+    </message>
+    <message>
         <location filename="../src/ui/settingsdialog.cpp" line="324"/>
         <source>* Lower walk interval = faster indexing but higher CPU usage</source>
         <translation>* Меньший интервал обхода = быстрее индексация, но выше нагрузка на CPU</translation>

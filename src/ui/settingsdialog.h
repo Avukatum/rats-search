@@ -116,6 +116,8 @@ private:
 
     // Performance settings
     QSpinBox* walkIntervalSpin_;
+    QSpinBox* metadataTimeoutSpin_;
+    QSpinBox* metadataConcurrencySpin_;
 
     // Filter settings
     QSpinBox* maxFilesSpin_;

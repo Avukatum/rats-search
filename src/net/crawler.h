@@ -2,6 +2,7 @@
 #define RATS_NET_CRAWLER_H
 
 #include "domain/torrent.h"
+#include "common/crawler_limits.h"
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -30,6 +31,7 @@ public:
     void stop();
     bool isRunning() const;
     void setWalkInterval(int intervalMs);
+    void setMetadataLimits(int timeoutSecs, int concurrency);
     void setBep33Enabled(bool enabled) { bep33Enabled_ = enabled; }
     void setAnnounceEnabled(bool enabled);
     void setGetPeersEnabled(bool enabled);
@@ -74,7 +76,6 @@ private:
     static constexpr int DEFAULT_WALK_INTERVAL_MS = 100;
     static constexpr int DEFAULT_IGNORE_INTERVAL_MS = 1000;
     static constexpr int METADATA_QUEUE_INTERVAL_MS = 100;
-    static constexpr int MAX_CONCURRENT_METADATA_FETCHES = 10;
     static constexpr size_t MAX_SAMPLE_QUEUE = 128;
     static constexpr size_t MAX_GET_PEERS_QUEUE = 128;
     static constexpr size_t MAX_ANNOUNCE_QUEUE = 512;
@@ -88,6 +89,9 @@ private:
     QTimer* ignoreTimer_;
     QTimer* metadataQueueTimer_;
     int walkIntervalMs_ = DEFAULT_WALK_INTERVAL_MS;
+    int metadataTimeoutSecs_ = common::kDefaultMetadataTimeoutSecs;
+    int metadataConcurrency_ = common::kDefaultMetadataConcurrency;
+    int nextSmallSource_ = 0;
     bool bep33Enabled_ = false;
     std::array<bool, SourceCount> enabled_{{true, false, false}};
     std::array<std::deque<MetadataRequest>, SourceCount> queues_;

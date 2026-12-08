@@ -1,5 +1,6 @@
 #include "app/config_store.h"
 #include "common/naming_regex.h"
+#include "common/crawler_limits.h"
 #include <QFile>
 #include <QJsonDocument>
 
@@ -35,6 +36,8 @@ private slots:
     void independentImportAndInfoSettings();
     void bep51AndRatsOverlayRoundTrip();
     void independentDiscoveryRoundTrip();
+    void metadataLimitsRoundTrip();
+    void metadataSourceScheduling();
     void migrateOnlyLegacyNameRegex();
 
 private:
@@ -289,6 +292,73 @@ void TestConfigStore::migrateOnlyLegacyNameRegex()
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(QJsonDocument::fromJson(file.readAll()).object().value("filters").toObject().value("namingRegExp").toString(), expected);
     }
+}
+
+void TestConfigStore::metadataLimitsRoundTrip()
+{
+    QCOMPARE(config_->spiderMetadataTimeoutSecs(), 20);
+    QCOMPARE(config_->spiderMetadataConcurrency(), 10);
+    QSignalSpy spy(config_, &ConfigStore::configChanged);
+    config_->setSpiderMetadataTimeoutSecs(30);
+    config_->setSpiderMetadataConcurrency(15);
+    QCOMPARE(spy.count(), 2);
+    QCOMPARE(spy.at(0).at(0).toStringList(), QStringList{"spider.metadataTimeoutSecs"});
+    QCOMPARE(spy.at(1).at(0).toStringList(), QStringList{"spider.metadataConcurrency"});
+    QVERIFY(config_->save());
+    ConfigStore reloaded(path_);
+    QVERIFY(reloaded.load());
+    QCOMPARE(reloaded.spiderMetadataTimeoutSecs(), 30);
+    QCOMPARE(reloaded.spiderMetadataConcurrency(), 15);
+    config_->fromJson(QJsonObject{{"spider.metadataTimeoutSecs", 1}, {"spider.metadataConcurrency", 100}});
+    QCOMPARE(config_->spiderMetadataTimeoutSecs(), 5);
+    QCOMPARE(config_->spiderMetadataConcurrency(), 50);
+    config_->setSpiderMetadataTimeoutSecs(999);
+    config_->setSpiderMetadataConcurrency(0);
+    QCOMPARE(config_->spiderMetadataTimeoutSecs(), 120);
+    QCOMPARE(config_->spiderMetadataConcurrency(), 1);
+    QFile file(path_);
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    file.write(R"({"spider":{"walkInterval":150}})");
+    file.close();
+    ConfigStore legacy(path_);
+    QVERIFY(legacy.load());
+    QCOMPARE(legacy.spiderWalkInterval(), 150);
+    QCOMPARE(legacy.spiderMetadataTimeoutSecs(), 20);
+    QCOMPARE(legacy.spiderMetadataConcurrency(), 10);
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    file.write(R"({"spider":{"metadataTimeoutSecs":300,"metadataConcurrency":0}})");
+    file.close();
+    ConfigStore invalid(path_);
+    QVERIFY(invalid.load());
+    QCOMPARE(invalid.spiderMetadataTimeoutSecs(), 120);
+    QCOMPARE(invalid.spiderMetadataConcurrency(), 1);
+}
+
+void TestConfigStore::metadataSourceScheduling()
+{
+    using rats::common::chooseMetadataSource;
+    const auto fill = [](int limit, std::array<bool, 3> waiting) {
+        std::array<int, 3> active{};
+        int next = 0;
+        for (int n = 0; n < limit; ++n) {
+            const int chosen = rats::common::chooseMetadataSource(limit, waiting, active, next);
+            if (chosen < 0) break;
+            ++active[chosen];
+            next = (chosen + 1) % 3;
+        }
+        return active;
+    };
+    QVERIFY((fill(10, {{true, true, true}}) == std::array<int, 3>{{5, 2, 3}}));
+    QVERIFY((fill(10, {{true, false, true}}) == std::array<int, 3>{{7, 0, 3}}));
+    QVERIFY((fill(10, {{true, true, false}}) == std::array<int, 3>{{7, 3, 0}}));
+    QVERIFY((fill(15, {{true, true, true}}) == std::array<int, 3>{{8, 3, 4}}));
+    QVERIFY((fill(30, {{false, true, true}}) == std::array<int, 3>{{0, 21, 9}}));
+    QVERIFY((fill(50, {{false, false, true}}) == std::array<int, 3>{{0, 0, 50}}));
+    QCOMPARE(chooseMetadataSource(10, {{false, false, false}}, {{0, 0, 0}}, 0), -1);
+    QCOMPARE(chooseMetadataSource(1, {{true, true, true}}, {{0, 0, 0}}, 1), 1);
+    QCOMPARE(chooseMetadataSource(1, {{true, true, true}}, {{0, 0, 0}}, 2), 2);
+    // Disabled/empty queues never receive a new job, even while old jobs drain.
+    QCOMPARE(chooseMetadataSource(15, {{false, true, false}}, {{10, 0, 0}}, 0), 1);
 }
 
 QTEST_MAIN(TestConfigStore)

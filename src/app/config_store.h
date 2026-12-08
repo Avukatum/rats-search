@@ -153,6 +153,10 @@ public:
 
     int spiderWalkInterval() const;
     void setSpiderWalkInterval(int interval);
+    int spiderMetadataTimeoutSecs() const;
+    void setSpiderMetadataTimeoutSecs(int seconds);
+    int spiderMetadataConcurrency() const;
+    void setSpiderMetadataConcurrency(int concurrency);
 
     // =========================================================================
     // Filter Settings

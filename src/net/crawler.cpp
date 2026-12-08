@@ -27,9 +27,6 @@
 #include <iterator>
 
 namespace rats::net {
-namespace {
-constexpr int CRAWLER_METADATA_TIMEOUT_MS = 30000;
-}
 
 Crawler::Crawler(P2PTransport* transport, QObject* parent)
     : QObject(parent), transport_(transport)
@@ -102,7 +99,8 @@ bool Crawler::start()
     metadataQueueTimer_->start(METADATA_QUEUE_INTERVAL_MS);
     emit statusChanged("Active");
     qInfo() << "DHT crawler started successfully; announce" << enabled_[Announce]
-            << "get_peers" << enabled_[GetPeers] << "BEP51" << enabled_[Sample];
+            << "get_peers" << enabled_[GetPeers] << "BEP51" << enabled_[Sample]
+            << "metadataTimeoutSecs" << metadataTimeoutSecs_ << "metadataConcurrency" << metadataConcurrency_;
     return true;
 }
 
@@ -139,6 +137,19 @@ void Crawler::setWalkInterval(int intervalMs)
 {
     walkIntervalMs_ = intervalMs;
     if (running_) walkTimer_->setInterval(intervalMs);
+}
+
+void Crawler::setMetadataLimits(int timeoutSecs, int concurrency)
+{
+    timeoutSecs = qBound(common::kMinMetadataTimeoutSecs, timeoutSecs, common::kMaxMetadataTimeoutSecs);
+    concurrency = qBound(common::kMinMetadataConcurrency, concurrency, common::kMaxMetadataConcurrency);
+    if (metadataTimeoutSecs_ == timeoutSecs && metadataConcurrency_ == concurrency) return;
+    metadataTimeoutSecs_ = timeoutSecs;
+    metadataConcurrency_ = concurrency;
+    // The existing 100 ms queue timer applies the new limit. In-flight
+    // operations keep their original deadline and are never cancelled here.
+    qInfo() << "Crawler metadata limits:" << "timeoutSecs" << metadataTimeoutSecs_
+            << "concurrency" << metadataConcurrency_ << "active" << activeFetches_;
 }
 
 void Crawler::setKnownHashFilter(KnownHashFilter filter) { knownHashFilter_ = std::move(filter); }
@@ -204,27 +215,14 @@ void Crawler::onIgnoreToggle()
 void Crawler::processMetadataQueue()
 {
     if (!running_) return;
-    while (activeFetches_ < MAX_CONCURRENT_METADATA_FETCHES) {
-        const bool a = enabled_[Announce] && !queues_[Announce].empty();
-        const bool g = enabled_[GetPeers] && !queues_[GetPeers].empty();
-        const bool b = enabled_[Sample] && !queues_[Sample].empty();
-        const int count = int(a) + int(g) + int(b);
-        if (!count) break;
-        // Targets, not hard reservations. If a queue is empty, the remaining
-        // sources use every available slot. Never interrupt existing work.
-        std::array<int, SourceCount> target{};
-        if (count == 1) target = {{a ? 10 : 0, g ? 10 : 0, b ? 10 : 0}};
-        else if (count == 3) target = {{5, 2, 3}};
-        else if (a && g) target = {{7, 3, 0}};
-        else if (a && b) target = {{7, 0, 3}};
-        else target = {{0, 7, 3}};
-        int chosen = -1, deficit = -MAX_CONCURRENT_METADATA_FETCHES - 1;
+    while (activeFetches_ < metadataConcurrency_) {
+        std::array<bool, SourceCount> waiting{};
+        std::array<int, SourceCount> active{};
         for (int i = 0; i < SourceCount; ++i) {
-            if (target[i] && target[i] - stats_[i].active > deficit) {
-                chosen = i;
-                deficit = target[i] - stats_[i].active;
-            }
+            waiting[i] = enabled_[i] && !queues_[i].empty();
+            active[i] = stats_[i].active;
         }
+        const int chosen = common::chooseMetadataSource(metadataConcurrency_, waiting, active, nextSmallSource_);
         if (chosen < 0) break;
         auto request = std::move(queues_[chosen].front());
         queues_[chosen].pop_front();
@@ -233,6 +231,7 @@ void Crawler::processMetadataQueue()
             ++stats_[chosen].dequeueSkipped;
             continue;
         }
+        nextSmallSource_ = (chosen + 1) % SourceCount;
         fetchMetadata(request);
     }
 }
@@ -301,6 +300,7 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
     auto* bt = bittorrent();
     if (!bt) { pendingHashes_.erase(request.infoHash); return; }
     const Source source = request.source;
+    const int timeoutMs = metadataTimeoutSecs_ * 1000;
     ++activeFetches_;
     ++stats_[source].active;
     ++stats_[source].started;
@@ -349,12 +349,12 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
 
     if (source == Announce) {
         bt->get_torrent_metadata_from_peer(hash.toStdString(), request.ip.toStdString(),
-                                         request.port, onResult, CRAWLER_METADATA_TIMEOUT_MS);
+                                         request.port, onResult, timeoutMs);
     } else if (source == Sample) {
         bt->get_torrent_metadata_from_dht_node(hash.toStdString(),
-            librats::Address(request.ip.toStdString(), request.port), onResult, CRAWLER_METADATA_TIMEOUT_MS);
+            librats::Address(request.ip.toStdString(), request.port), onResult, timeoutMs);
     } else {
-        bt->get_torrent_metadata(hash.toStdString(), onResult, CRAWLER_METADATA_TIMEOUT_MS);
+        bt->get_torrent_metadata(hash.toStdString(), onResult, timeoutMs);
     }
 #else
     pendingHashes_.erase(request.infoHash);

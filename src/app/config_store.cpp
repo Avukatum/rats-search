@@ -1,6 +1,7 @@
 #include "app/config_store.h"
 
 #include "common/logging.h"
+#include "common/crawler_limits.h"
 #include "common/naming_regex.h"
 
 #include <QDebug>
@@ -30,6 +31,18 @@ QVariant clampToRange(const QString& key, const QVariant& value)
     }
     if (key == QLatin1String("logMaxSizeMb")) {
         return qBound(common::kMinLogMaxSizeMb, value.toInt(), common::kMaxLogMaxSizeMb);
+    }
+    if (key == QLatin1String("spider.metadataTimeoutSecs")) {
+        bool ok = false;
+        const int seconds = value.toInt(&ok);
+        return ok ? qBound(common::kMinMetadataTimeoutSecs, seconds, common::kMaxMetadataTimeoutSecs)
+                  : common::kDefaultMetadataTimeoutSecs;
+    }
+    if (key == QLatin1String("spider.metadataConcurrency")) {
+        bool ok = false;
+        const int concurrency = value.toInt(&ok);
+        return ok ? qBound(common::kMinMetadataConcurrency, concurrency, common::kMaxMetadataConcurrency)
+                  : common::kDefaultMetadataConcurrency;
     }
     return value;
 }
@@ -68,7 +81,9 @@ void ConfigStore::setDefaults()
         { "relay", true }, { "relayServe", false },
 
         // Spider
-        { "spider", QJsonObject { { "walkInterval", 100 } } },
+        { "spider", QJsonObject { { "walkInterval", 100 },
+            { "metadataTimeoutSecs", common::kDefaultMetadataTimeoutSecs },
+            { "metadataConcurrency", common::kDefaultMetadataConcurrency } } },
 
         // Filters
         { "filters",
@@ -169,6 +184,12 @@ void ConfigStore::validateAndClamp()
         clampToRange("logMaxSizeMb", config_["logMaxSizeMb"].toInt(common::kDefaultLogMaxSizeMb)));
     config_["uiFontScale"]
         = QJsonValue::fromVariant(clampToRange("uiFontScale", config_["uiFontScale"].toInt(kDefaultUiFontScale)));
+
+    // Repair missing/invalid nested crawler settings without replacing other keys.
+    writeJsonValue("spider.metadataTimeoutSecs", QJsonValue::fromVariant(clampToRange(
+        "spider.metadataTimeoutSecs", readJsonValue("spider.metadataTimeoutSecs").toInt(common::kDefaultMetadataTimeoutSecs))));
+    writeJsonValue("spider.metadataConcurrency", QJsonValue::fromVariant(clampToRange(
+        "spider.metadataConcurrency", readJsonValue("spider.metadataConcurrency").toInt(common::kDefaultMetadataConcurrency))));
 
     // Replication needs the replication server. The typed setters keep this
     // invariant on writes; this repairs a config file edited by hand.
@@ -415,6 +436,28 @@ int ConfigStore::spiderWalkInterval() const
 void ConfigStore::setSpiderWalkInterval(int interval)
 {
     setValue("spider.walkInterval", interval);
+}
+
+int ConfigStore::spiderMetadataTimeoutSecs() const
+{
+    return clampToRange("spider.metadataTimeoutSecs",
+        readJsonValue("spider.metadataTimeoutSecs").toInt(common::kDefaultMetadataTimeoutSecs)).toInt();
+}
+
+void ConfigStore::setSpiderMetadataTimeoutSecs(int seconds)
+{
+    setValue("spider.metadataTimeoutSecs", seconds);
+}
+
+int ConfigStore::spiderMetadataConcurrency() const
+{
+    return clampToRange("spider.metadataConcurrency",
+        readJsonValue("spider.metadataConcurrency").toInt(common::kDefaultMetadataConcurrency)).toInt();
+}
+
+void ConfigStore::setSpiderMetadataConcurrency(int concurrency)
+{
+    setValue("spider.metadataConcurrency", concurrency);
 }
 
 // ============================================================================

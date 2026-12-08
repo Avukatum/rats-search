@@ -5,6 +5,7 @@
 #include "app/translation_manager.h"
 #include "autostartmanager.h"
 #include "common/logging.h"
+#include "common/crawler_limits.h"
 #include "common/naming_regex.h"
 #include "rest/api_router.h"
 #include <QApplication>
@@ -376,6 +377,16 @@ QWidget* SettingsDialog::createIndexerTab()
     walkIntervalSpin_->setToolTip(tr("Interval between DHT walks (lower = faster, more CPU)"));
     perfLayout->addRow(tr("Walk interval:"), walkIntervalSpin_);
 
+    metadataTimeoutSpin_ = new QSpinBox();
+    metadataTimeoutSpin_->setRange(rats::common::kMinMetadataTimeoutSecs, rats::common::kMaxMetadataTimeoutSecs);
+    metadataTimeoutSpin_->setToolTip(tr("Total deadline for new indexer metadata operations, including peer search and connection. Default: 20 seconds."));
+    perfLayout->addRow(tr("Metadata timeout (seconds):"), metadataTimeoutSpin_);
+
+    metadataConcurrencySpin_ = new QSpinBox();
+    metadataConcurrencySpin_->setRange(rats::common::kMinMetadataConcurrency, rats::common::kMaxMetadataConcurrency);
+    metadataConcurrencySpin_->setToolTip(tr("Maximum simultaneous indexer metadata operations across all discovery sources. Default: 10. Higher values increase network load."));
+    perfLayout->addRow(tr("Parallel metadata operations:"), metadataConcurrencySpin_);
+
     QLabel* perfHint = new QLabel(tr("* Lower walk interval = faster indexing but higher CPU usage"));
     perfHint->setObjectName("hintLabel");
     perfHint->setWordWrap(true);
@@ -712,6 +723,8 @@ void SettingsDialog::loadSettings()
     peerFeedCheck_->setChecked(config_->peerFeedEnabled());
     peerAnnouncementsCheck_->setChecked(config_->peerAnnouncementsEnabled());
     walkIntervalSpin_->setValue(config_->spiderWalkInterval());
+    metadataTimeoutSpin_->setValue(config_->spiderMetadataTimeoutSecs());
+    metadataConcurrencySpin_->setValue(config_->spiderMetadataConcurrency());
 
     // Filters
     maxFilesSpin_->setValue(config_->filtersMaxFiles());
@@ -809,6 +822,8 @@ void SettingsDialog::saveSettings()
     config_->setPeerFeedEnabled(peerFeedCheck_->isChecked());
     config_->setPeerAnnouncementsEnabled(peerAnnouncementsCheck_->isChecked());
     config_->setSpiderWalkInterval(walkIntervalSpin_->value());
+    config_->setSpiderMetadataTimeoutSecs(metadataTimeoutSpin_->value());
+    config_->setSpiderMetadataConcurrency(metadataConcurrencySpin_->value());
 
     // Save Filters
     config_->setFiltersMaxFiles(maxFilesSpin_->value());

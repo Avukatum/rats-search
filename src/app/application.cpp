@@ -193,6 +193,7 @@ void Application::applyConfig()
     d_->transport->setRelayEnabled(c->relayEnabled());
     d_->transport->setRelayServeEnabled(c->relayServeEnabled());
     d_->crawler->setWalkInterval(c->spiderWalkInterval());
+    d_->crawler->setMetadataLimits(c->spiderMetadataTimeoutSecs(), c->spiderMetadataConcurrency());
     // Re-derives the rotation threshold, so lowering the budget starts capping
     // the current file immediately instead of at the next launch.
     common::applyLogSizeBudget(c->logMaxSizeMb());
