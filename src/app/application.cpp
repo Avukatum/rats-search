@@ -221,7 +221,11 @@ void Application::wireSignals()
 {
     // Newly crawled torrents flow into the single insertion path.
     connect(d_->crawler.get(), &net::Crawler::discovered, d_->indexing.get(),
-        [this](const domain::Torrent& t) { d_->indexing->insert(t); });
+        [this](const domain::Torrent& t, int source) {
+            const auto result = d_->indexing->insert(t);
+            d_->crawler->recordIndexResult(source, result.success, result.alreadyExists,
+                result.error.startsWith(QStringLiteral("Rejected: ")));
+        });
 
     // Let the crawler skip a metadata fetch for torrents already in the index.
     d_->crawler->setKnownHashFilter([this](const QString& hash) { return d_->torrents->exists(hash); });

@@ -24,6 +24,7 @@
 
 #include <QDebug>
 #include <QVector>
+#include <QStringList>
 #include <iterator>
 
 namespace rats::net {
@@ -87,6 +88,8 @@ bool Crawler::start()
     }
     if (!enabled_[Announce] && !enabled_[GetPeers] && !enabled_[Sample]) return false;
     running_ = true;
+    loadTimer_.start();
+    lastLoadNs_ = 0;
 #ifdef RATS_SEARCH_FEATURES
     auto* bt = bittorrent();
     bt->set_spider_ignore(false);
@@ -106,14 +109,17 @@ bool Crawler::start()
 
 void Crawler::clearQueue(Source source)
 {
+    accountLoad();
     for (const auto& request : queues_[source]) pendingHashes_.erase(request.infoHash);
     stats_[source].discarded += queues_[source].size();
+    diagnostics_[source][QueueCleared] += queues_[source].size();
     queues_[source].clear();
 }
 
 void Crawler::stop()
 {
     if (!running_) return;
+    accountLoad();
     running_ = false;
     walkTimer_->stop();
     ignoreTimer_->stop();
@@ -126,6 +132,7 @@ void Crawler::stop()
     }
 #endif
     for (int i = 0; i < SourceCount; ++i) clearQueue(static_cast<Source>(i));
+    reportDiagnostics(); // partial final window; in-flight completions keep their existing result logs
     // In-flight operations complete normally; the transport drains them at shutdown.
     emit statusChanged("Stopped");
     qInfo() << "DHT crawler stopped. Total discovered:" << discoveredCount_;
@@ -144,6 +151,7 @@ void Crawler::setMetadataLimits(int timeoutSecs, int concurrency)
     timeoutSecs = qBound(common::kMinMetadataTimeoutSecs, timeoutSecs, common::kMaxMetadataTimeoutSecs);
     concurrency = qBound(common::kMinMetadataConcurrency, concurrency, common::kMaxMetadataConcurrency);
     if (metadataTimeoutSecs_ == timeoutSecs && metadataConcurrency_ == concurrency) return;
+    accountLoad();
     metadataTimeoutSecs_ = timeoutSecs;
     metadataConcurrency_ = concurrency;
     // The existing 100 ms queue timer applies the new limit. In-flight
@@ -157,6 +165,7 @@ void Crawler::setKnownHashFilter(KnownHashFilter filter) { knownHashFilter_ = st
 void Crawler::setSourceEnabled(Source source, bool enabled)
 {
     if (enabled_[source] == enabled) return;
+    accountLoad();
     enabled_[source] = enabled;
     if (!enabled) clearQueue(source);
     if (running_) syncDiscoveryCallbacks();
@@ -177,10 +186,107 @@ void Crawler::onSpiderWalk()
 #endif
 }
 
+size_t Crawler::queueLimit(Source source)
+{
+    return source == Announce ? MAX_ANNOUNCE_QUEUE :
+           source == GetPeers ? MAX_GET_PEERS_QUEUE : MAX_SAMPLE_QUEUE;
+}
+
+void Crawler::observeUnique(const QString& hash, Source source, int group)
+{
+    minuteUnique_.record(hash, source, group);
+    hourUnique_.record(hash, source, group);
+    sessionUnique_.record(hash, source, group);
+}
+
+void Crawler::accountLoad()
+{
+    if (!running_ || !loadTimer_.isValid()) return;
+    const qint64 now = loadTimer_.nsecsElapsed();
+    const quint64 elapsed = quint64(qMax(qint64(0), now - lastLoadNs_));
+    lastLoadNs_ = now;
+    std::array<int, 3> active{}, waiting{}, limits{};
+    for (int i = 0; i < SourceCount; ++i) {
+        active[i] = stats_[i].active;
+        waiting[i] = int(queues_[i].size());
+        limits[i] = int(queueLimit(static_cast<Source>(i)));
+    }
+    load_.add(elapsed, activeFetches_, metadataConcurrency_, active, waiting, limits,
+              enabled_[Sample] && queues_[Sample].size() >= MAX_SAMPLE_QUEUE / 2);
+}
+
+void Crawler::reportDiagnostics()
+{
+    accountLoad();
+    static constexpr const char* names[] = {
+        "received", "queued", "started", "ok", "failed", "indexed", "indexExisting", "indexFiltered", "indexError",
+        "invalidEndpoint", "alreadyIndexed", "recentSuccess", "alreadyQueued", "alreadyActive", "cooldown",
+        "queueFull", "fullRecent", "fullPending", "fullCooldown", "fullCandidate", "fullSampleKnown", "fullSampleNotFound",
+        "dequeueKnown", "queueCleared", "upgradedOut", "noTransport"
+    };
+    static_assert(sizeof(names) / sizeof(names[0]) == DiagnosticCount, "diagnostic names must match");
+    const auto report = [&](const char* scope, const Counters& baseline,
+                            const common::CrawlerUniqueWindow& unique, const common::CrawlerLoad& before) {
+        const auto ms = [](quint64 ns) { return ns / 1000000; };
+        const quint64 span = load_.elapsed - before.elapsed;
+        for (int i = 0; i <= SourceCount; ++i) {
+            const char* name = i == SourceCount ? "all" : sourceName(static_cast<Source>(i));
+            QStringList fields;
+            for (int j = 0; j < DiagnosticCount; ++j) {
+                quint64 n = 0;
+                for (int k = 0; k < SourceCount; ++k)
+                    if (i == SourceCount || i == k) n += diagnostics_[k][j] - baseline[k][j];
+                fields << QString::fromLatin1(names[j]) + "=" + QString::number(n);
+            }
+            qInfo().noquote() << "Crawler admission" << scope << name << "spanMs=" << ms(span)
+                << fields.join(QLatin1Char(' ')) << "unique=" << unique.count(0, i)
+                << "uniqueQueued=" << unique.count(1, i) << "uniqueFullCandidate=" << unique.count(2, i)
+                << "uniqueCapped=" << unique.capped();
+            if (i < SourceCount) {
+                qInfo() << "Crawler queue load" << scope << name << "spanMs=" << ms(span)
+                    << "busySlotMs=" << ms(load_.sourceBusy[i] - before.sourceBusy[i])
+                    << "waitingItemMs=" << ms(load_.waitingArea[i] - before.waitingArea[i])
+                    << "nonemptyMs=" << ms(load_.nonempty[i] - before.nonempty[i])
+                    << "queueFullMs=" << ms(load_.queueFull[i] - before.queueFull[i])
+                    << "queueLimit=" << queueLimit(static_cast<Source>(i));
+            }
+        }
+        const quint64 busy = load_.busy - before.busy, capacity = load_.capacity - before.capacity;
+        qInfo() << "Crawler slot load" << scope << "spanMs=" << ms(span)
+            << "busySlotMs=" << ms(busy) << "capacitySlotMs=" << ms(capacity)
+            << "avgActive=" << (span ? double(busy) / double(span) : 0.0)
+            << "utilizationPct=" << (capacity ? 100.0 * double(busy) / double(capacity) : 0.0)
+            << "fullMs=" << ms(load_.full - before.full) << "idleMs=" << ms(load_.idle - before.idle)
+            << "overLimitMs=" << ms(load_.over - before.over)
+            << "bep51PausedMs=" << ms(load_.bep51Paused - before.bep51Paused)
+            << "currentLimit=" << metadataConcurrency_ << "currentTimeoutSecs=" << metadataTimeoutSecs_;
+    };
+    report("minute", minuteBaseline_, minuteUnique_, minuteLoad_);
+    report("hour", hourBaseline_, hourUnique_, hourLoad_);
+    report("session", Counters{}, sessionUnique_, common::CrawlerLoad{});
+    minuteBaseline_ = diagnostics_;
+    minuteLoad_ = load_;
+    minuteUnique_.reset();
+    overflowSamples_.fill(0);
+    if (load_.elapsed - hourLoad_.elapsed >= quint64(3600) * 1000000000) {
+        hourBaseline_ = diagnostics_;
+        hourLoad_ = load_;
+        hourUnique_.reset();
+    }
+}
+
+void Crawler::recordIndexResult(int source, bool success, bool alreadyExists, bool filtered)
+{
+    if (source < 0 || source >= SourceCount) return;
+    count(static_cast<Source>(source), success ? (alreadyExists ? IndexExisting : Indexed)
+                                               : (filtered ? IndexFiltered : IndexError));
+}
+
 void Crawler::onIgnoreToggle()
 {
     if (running_ && statsTimer_.isValid() && statsTimer_.elapsed() >= 60000) {
         statsTimer_.restart();
+        reportDiagnostics();
         for (int i = 0; i < SourceCount; ++i) {
             const auto& s = stats_[i];
             qInfo() << "Crawler stats:" << sourceName(static_cast<Source>(i))
@@ -224,11 +330,13 @@ void Crawler::processMetadataQueue()
         }
         const int chosen = common::chooseMetadataSource(metadataConcurrency_, waiting, active, nextSmallSource_);
         if (chosen < 0) break;
+        accountLoad();
         auto request = std::move(queues_[chosen].front());
         queues_[chosen].pop_front();
         if (knownHashFilter_ && knownHashFilter_(request.infoHash)) {
             pendingHashes_.erase(request.infoHash);
             ++stats_[chosen].dequeueSkipped;
+            count(static_cast<Source>(chosen), DequeueKnown);
             continue;
         }
         nextSmallSource_ = (chosen + 1) % SourceCount;
@@ -240,23 +348,47 @@ void Crawler::onDiscovery(Source source, const std::array<uint8_t, 20>& infoHash
                           const std::string& ip, uint16_t port)
 {
     if (!running_ || !enabled_[source]) return;
-    if (source != GetPeers && port == 0) return;
+    if (source != GetPeers && port == 0) { count(source, InvalidEndpoint); return; }
     QString hashHex;
     for (uint8_t byte : infoHash) hashHex += QString("%1").arg(byte, 2, 16, QChar('0'));
     auto& s = stats_[source];
     ++s.received;
+    count(source, Received);
+    observeUnique(hashHex, source, 0);
     if (observed_.size() >= MAX_RECENT_HASHES && !observed_.count(hashHex)) {
         observed_.clear();
         ++observationEpoch_;
     }
     observed_[hashHex] |= 1u << source;
 
-    const size_t limit = source == Announce ? MAX_ANNOUNCE_QUEUE :
-                         source == GetPeers ? MAX_GET_PEERS_QUEUE : MAX_SAMPLE_QUEUE;
-    if (queues_[source].size() >= limit || recentHashes_.count(hashHex)) { ++s.skipped; return; }
+    const size_t limit = queueLimit(source);
+    // Keep v13 admission order. For full queues, separately diagnose the
+    // in-memory reasons and sample DB membership; never re-admit a rejected hash.
+    if (queues_[source].size() >= limit) {
+        ++s.skipped;
+        count(source, QueueFull);
+        const auto retry = retryAfter_.find(hashHex);
+        if (recentHashes_.count(hashHex)) count(source, FullRecent);
+        else if (pendingHashes_.count(hashHex)) count(source, FullPending);
+        else if (retry != retryAfter_.end() && std::chrono::steady_clock::now() < retry->second)
+            count(source, FullCooldown);
+        else {
+            count(source, FullCandidate);
+            observeUnique(hashHex, source, 2);
+            // Systematic event sample, max 32 extra exists() queries/source/report.
+            // Not a random sample or exact count of missing unique DB entries.
+            if (knownHashFilter_ && diagnostics_[source][FullCandidate] % 64 == 1
+                && overflowSamples_[source] < 32) {
+                ++overflowSamples_[source];
+                count(source, knownHashFilter_(hashHex) ? FullSampleKnown : FullSampleNotFound);
+            }
+        }
+        return;
+    }
+    if (recentHashes_.count(hashHex)) { ++s.skipped; count(source, RecentSuccess); return; }
     const auto now = std::chrono::steady_clock::now();
     if (auto it = retryAfter_.find(hashHex); it != retryAfter_.end()) {
-        if (now < it->second) { ++s.skipped; return; }
+        if (now < it->second) { ++s.skipped; count(source, Cooldown); return; }
         retryAfter_.erase(it);
     }
 
@@ -269,17 +401,23 @@ void Crawler::onDiscovery(Source source, const std::array<uint8_t, 20>& infoHash
                 auto& q = queues_[other];
                 for (auto it = q.begin(); it != q.end(); ++it) {
                     if (it->infoHash != hashHex) continue;
+                    accountLoad();
                     q.erase(it);
                     ++stats_[other].discarded;
+                    count(other, UpgradedOut);
                     upgraded = true;
                     break;
                 }
                 if (upgraded) break;
             }
         }
-        if (!upgraded) { ++s.skipped; return; }
+        if (!upgraded) {
+            ++s.skipped;
+            count(source, activeHashes_.count(hashHex) ? AlreadyActive : AlreadyQueued);
+            return;
+        }
     } else {
-        if (knownHashFilter_ && knownHashFilter_(hashHex)) { ++s.skipped; return; }
+        if (knownHashFilter_ && knownHashFilter_(hashHex)) { ++s.skipped; count(source, AlreadyIndexed); return; }
         pendingHashes_.insert(hashHex);
     }
     MetadataRequest request;
@@ -290,20 +428,26 @@ void Crawler::onDiscovery(Source source, const std::array<uint8_t, 20>& infoHash
         request.port = port;
     }
     request.queuedAt = now;
+    accountLoad();
     queues_[source].push_back(std::move(request));
     ++s.queued;
+    count(source, Queued);
+    observeUnique(hashHex, source, 1);
 }
 
 void Crawler::fetchMetadata(const MetadataRequest& request)
 {
 #ifdef RATS_SEARCH_FEATURES
     auto* bt = bittorrent();
-    if (!bt) { pendingHashes_.erase(request.infoHash); return; }
+    if (!bt) { pendingHashes_.erase(request.infoHash); count(request.source, NoTransport); return; }
     const Source source = request.source;
     const int timeoutMs = metadataTimeoutSecs_ * 1000;
+    accountLoad();
     ++activeFetches_;
     ++stats_[source].active;
     ++stats_[source].started;
+    count(source, Started);
+    activeHashes_.insert(request.infoHash);
     const auto startedAt = std::chrono::steady_clock::now();
     const auto waitMs = std::chrono::duration_cast<std::chrono::milliseconds>(startedAt - request.queuedAt).count();
     const auto hash = request.infoHash;
@@ -322,19 +466,23 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
         if (!ok) qInfo() << "Failed to get metadata for" << hash << ":" << QString::fromStdString(error);
         const domain::Torrent torrent = ok ? toDomainTorrent(hash, info, peerIp, int(peerPort)) : domain::Torrent{};
         QMetaObject::invokeMethod(this, [this, source, hash, ok, torrent] {
+            accountLoad();
             --activeFetches_;
             --stats_[source].active;
+            activeHashes_.erase(hash);
             pendingHashes_.erase(hash);
             if (ok) {
                 ++stats_[source].ok;
+                count(source, Ok);
                 if (recentHashes_.insert(hash).second) recentOrder_.push_back(hash);
                 if (recentOrder_.size() > MAX_RECENT_HASHES) {
                     recentHashes_.erase(recentOrder_.front());
                     recentOrder_.pop_front();
                 }
-                if (running_) onMetadataReceived(torrent);
+                if (running_) onMetadataReceived(torrent, source);
             } else {
                 ++stats_[source].failed;
+                count(source, Failed);
                 const auto now = std::chrono::steady_clock::now();
                 if (retryAfter_.size() >= MAX_RECENT_HASHES) {
                     for (auto it = retryAfter_.begin(); it != retryAfter_.end();) {
@@ -358,14 +506,15 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
     }
 #else
     pendingHashes_.erase(request.infoHash);
+    count(request.source, NoTransport);
     qWarning() << "BitTorrent features not enabled";
 #endif
 }
 
-void Crawler::onMetadataReceived(const rats::domain::Torrent& torrent)
+void Crawler::onMetadataReceived(const rats::domain::Torrent& torrent, Source source)
 {
     ++discoveredCount_;
     qInfo() << "Discovered torrent metadata:" << torrent.name << "(" << torrent.hash << ")";
-    emit discovered(torrent);
+    emit discovered(torrent, static_cast<int>(source));
 }
 } // namespace rats::net

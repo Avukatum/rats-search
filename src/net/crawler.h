@@ -3,6 +3,7 @@
 
 #include "domain/torrent.h"
 #include "common/crawler_limits.h"
+#include "common/crawler_diagnostics.h"
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -38,10 +39,11 @@ public:
     void setBep51Enabled(bool enabled);
     using KnownHashFilter = std::function<bool(const QString& infoHash)>;
     void setKnownHashFilter(KnownHashFilter filter);
+    void recordIndexResult(int source, bool success, bool alreadyExists, bool filtered);
 
 signals:
     void statusChanged(const QString& status);
-    void discovered(const rats::domain::Torrent& torrent);
+    void discovered(const rats::domain::Torrent& torrent, int source);
 
 private slots:
     void onSpiderWalk();
@@ -62,6 +64,18 @@ private:
         quint64 started = 0, ok = 0, failed = 0, discarded = 0;
         int active = 0;
     };
+    enum Diagnostic {
+        Received, Queued, Started, Ok, Failed, Indexed, IndexExisting, IndexFiltered, IndexError,
+        InvalidEndpoint, AlreadyIndexed, RecentSuccess, AlreadyQueued, AlreadyActive, Cooldown,
+        QueueFull, FullRecent, FullPending, FullCooldown, FullCandidate, FullSampleKnown, FullSampleNotFound,
+        DequeueKnown, QueueCleared, UpgradedOut, NoTransport, DiagnosticCount
+    };
+    using Counters = std::array<std::array<quint64, DiagnosticCount>, SourceCount>;
+    void observeUnique(const QString& hash, Source source, int group);
+    void accountLoad();
+    void reportDiagnostics();
+    static size_t queueLimit(Source source);
+    void count(Source source, Diagnostic reason) { ++diagnostics_[source][reason]; }
 
     static const char* sourceName(Source source);
     librats::Bittorrent* bittorrent() const;
@@ -71,7 +85,7 @@ private:
     void onDiscovery(Source source, const std::array<uint8_t, 20>& infoHash,
                      const std::string& ip, uint16_t port);
     void fetchMetadata(const MetadataRequest& request);
-    void onMetadataReceived(const rats::domain::Torrent& torrent);
+    void onMetadataReceived(const rats::domain::Torrent& torrent, Source source);
 
     static constexpr int DEFAULT_WALK_INTERVAL_MS = 100;
     static constexpr int DEFAULT_IGNORE_INTERVAL_MS = 1000;
@@ -96,6 +110,13 @@ private:
     std::array<bool, SourceCount> enabled_{{true, false, false}};
     std::array<std::deque<MetadataRequest>, SourceCount> queues_;
     std::array<Stats, SourceCount> stats_;
+    Counters diagnostics_{}, minuteBaseline_{}, hourBaseline_{};
+    common::CrawlerUniqueWindow minuteUnique_{20000}, hourUnique_{150000}, sessionUnique_{250000};
+    common::CrawlerLoad load_{}, minuteLoad_{}, hourLoad_{};
+    QElapsedTimer loadTimer_;
+    qint64 lastLoadNs_ = 0;
+    std::array<unsigned, SourceCount> overflowSamples_{};
+    std::set<QString> activeHashes_;
     // Includes both queued and in-flight requests; never evict in-flight hashes.
     std::set<QString> pendingHashes_;
     std::set<QString> recentHashes_;

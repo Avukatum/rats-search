@@ -1,6 +1,7 @@
 #include "app/config_store.h"
 #include "common/naming_regex.h"
 #include "common/crawler_limits.h"
+#include "common/crawler_diagnostics.h"
 #include <QFile>
 #include <QJsonDocument>
 
@@ -38,6 +39,8 @@ private slots:
     void independentDiscoveryRoundTrip();
     void metadataLimitsRoundTrip();
     void metadataSourceScheduling();
+    void crawlerUniqueWindows();
+    void crawlerLoadIntegral();
     void migrateOnlyLegacyNameRegex();
 
 private:
@@ -359,6 +362,46 @@ void TestConfigStore::metadataSourceScheduling()
     QCOMPARE(chooseMetadataSource(1, {{true, true, true}}, {{0, 0, 0}}, 2), 2);
     // Disabled/empty queues never receive a new job, even while old jobs drain.
     QCOMPARE(chooseMetadataSource(15, {{false, true, false}}, {{10, 0, 0}}, 0), 1);
+}
+
+void TestConfigStore::crawlerUniqueWindows()
+{
+    rats::common::CrawlerUniqueWindow w(2);
+    w.record("a", 0, 0);
+    w.record("a", 0, 0);
+    w.record("a", 1, 0);
+    w.record("a", 1, 2);
+    w.record("b", 2, 0);
+    QCOMPARE(w.count(0, 0), quint64(1));
+    QCOMPARE(w.count(0, 1), quint64(1));
+    QCOMPARE(w.count(0, 3), quint64(2));
+    QCOMPARE(w.count(2, 3), quint64(1));
+    QVERIFY(!w.capped());
+    w.record("c", 2, 0);
+    QVERIFY(w.capped());
+    QCOMPARE(w.count(0, 3), quint64(2));
+    w.record("a", 2, 1);
+    QCOMPARE(w.count(1, 3), quint64(1));
+    w.reset();
+    QVERIFY(!w.capped());
+    QCOMPARE(w.count(0, 3), quint64(0));
+}
+
+void TestConfigStore::crawlerLoadIntegral()
+{
+    rats::common::CrawlerLoad l;
+    l.add(100, 10, 10, {{5, 2, 3}}, {{512, 0, 64}}, {{512, 128, 128}}, true);
+    l.add(200, 3, 5, {{1, 0, 2}}, {{0, 0, 0}}, {{512, 128, 128}}, false);
+    QCOMPARE(l.elapsed, quint64(300));
+    QCOMPARE(l.busy, quint64(1600));
+    QCOMPARE(l.capacity, quint64(2000));
+    QCOMPARE(l.full, quint64(100));
+    QCOMPARE(l.queueFull[0], quint64(100));
+    QCOMPARE(l.waitingArea[0], quint64(51200));
+    QCOMPARE(l.bep51Paused, quint64(100));
+    QCOMPARE(l.sourceBusy[2], quint64(700));
+    l.add(10, 7, 5, {{3, 2, 2}}, {{0, 0, 0}}, {{512, 128, 128}}, false);
+    QCOMPARE(l.over, quint64(10));
 }
 
 QTEST_MAIN(TestConfigStore)
