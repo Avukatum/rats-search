@@ -88,23 +88,6 @@ void FavoritesWidget::onSelectionChanged(const rats::domain::Torrent&, bool vali
     removeButton_->setEnabled(valid);
 }
 
-QMenu* FavoritesWidget::buildContextMenu(const rats::domain::Torrent& torrent)
-{
-    QMenu* menu = TorrentTableWidget::buildContextMenu(torrent);
-    if (!menu)
-        return nullptr;
-
-    const QList<QAction*> actions = menu->actions();
-    QAction* before = actions.isEmpty() ? nullptr : actions.first();
-
-    QAction* removeAction = new QAction(tr("❌ Remove from Favorites"), menu);
-    connect(removeAction, &QAction::triggered, this, [this, torrent]() { removeFavorite(torrent.hash); });
-    menu->insertAction(before, removeAction);
-    menu->insertSeparator(before);
-
-    return menu;
-}
-
 void FavoritesWidget::onRemoveClicked()
 {
     const rats::domain::Torrent torrent = selectedTorrent();

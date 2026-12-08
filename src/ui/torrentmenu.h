@@ -10,18 +10,21 @@ class QMenu;
 class QObject;
 
 namespace rats {
+namespace app { class FavoritesStore; }
 namespace ui {
 
 // Optional feedback hook: a front-end with a status bar shows the message,
 // others leave it unset.
 using NotifyFn = std::function<void(const QString& message)>;
 
-// Append the actions every torrent context menu shares — open magnet link, copy
-// info hash, copy magnet link. Callers add their own entries (export, favourites,
-// details) afterwards, usually behind a separator.
-//
-// `context` owns the connections, so the actions stop firing once it dies.
-void addTorrentActions(QMenu* menu, QObject* context, const rats::domain::Torrent& torrent, NotifyFn notify = {});
+// Append the same actions, in the same order, to every torrent context menu.
+// Optional callbacks let each tab keep its existing export and details path.
+using TorrentAction = std::function<void(const rats::domain::Torrent&)>;
+void addTorrentActions(QMenu* menu, QObject* context, const rats::domain::Torrent& torrent,
+                       NotifyFn notify = {});
+void addStandardTorrentMenu(QMenu* menu, QObject* context, const rats::domain::Torrent& torrent,
+                            app::FavoritesStore* favorites, TorrentAction exportTorrent,
+                            TorrentAction showDetails, NotifyFn notify = {});
 
 } // namespace ui
 } // namespace rats

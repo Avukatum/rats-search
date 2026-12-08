@@ -1,4 +1,6 @@
 #include "torrentmenu.h"
+#include "app/favorites_store.h"
+#include <QCoreApplication>
 
 #include <QAction>
 #include <QApplication>
@@ -29,6 +31,36 @@ void addTorrentActions(QMenu* menu, QObject* context, const rats::domain::Torren
         if (notify)
             notify(QObject::tr("Magnet link copied to clipboard"));
     });
+}
+
+void addStandardTorrentMenu(QMenu* menu, QObject* context, const rats::domain::Torrent& torrent,
+                            app::FavoritesStore* favorites, TorrentAction exportTorrent,
+                            TorrentAction showDetails, NotifyFn notify)
+{
+    addTorrentActions(menu, context, torrent, notify);
+    // Reuse existing translation context for all tabs.
+    auto tr = [](const char* text) { return QCoreApplication::translate("MainWindow", text); };
+    if (favorites) {
+        menu->addSeparator();
+        const bool remove = favorites->isFavorite(torrent.hash);
+        auto* action = menu->addAction(remove ? tr("★ Remove from Favorites") : tr("⭐ Add to Favorites"));
+        QObject::connect(action, &QAction::triggered, context, [favorites, torrent, remove, notify, tr] {
+            if (remove) {
+                if (favorites->remove(torrent.hash) && notify) notify(tr("Removed from favorites"));
+            } else {
+                if (favorites->add(torrent) && notify) notify(tr("Added to favorites: %1").arg(torrent.name));
+            }
+        });
+    }
+    if (exportTorrent || showDetails) menu->addSeparator();
+    if (exportTorrent) {
+        auto* action = menu->addAction(tr("💾 Export to .torrent file..."));
+        QObject::connect(action, &QAction::triggered, context, [torrent, exportTorrent] { exportTorrent(torrent); });
+    }
+    if (showDetails) {
+        auto* action = menu->addAction(tr("Show Details"));
+        QObject::connect(action, &QAction::triggered, context, [torrent, showDetails] { showDetails(torrent); });
+    }
 }
 
 } // namespace ui

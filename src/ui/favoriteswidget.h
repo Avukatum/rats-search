@@ -24,7 +24,6 @@ protected:
     void refresh() override;
     void onApplicationSet() override;
     void onSelectionChanged(const rats::domain::Torrent& torrent, bool valid) override;
-    QMenu* buildContextMenu(const rats::domain::Torrent& torrent) override;
 
 private slots:
     void onRemoveClicked();

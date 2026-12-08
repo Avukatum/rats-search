@@ -130,6 +130,7 @@ private:
     void connectServiceSignals(); // transport / repository / indexing / peers
     void connectPeerSignals(); // remote P2P results streamed into the UI
     void performSearch(const QString& query);
+    void applySearchSort();
 
     // Size / file-count ranges from the "Filters" popup. 0 is "no bound" on
     // every field — the shape both TorrentRepository and the P2P wire expect.

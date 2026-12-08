@@ -446,7 +446,12 @@ QVector<SearchHit> TorrentRepository::searchFiles(const SearchQuery& q)
     const QString sql = QStringLiteral("SELECT *, SNIPPET(path, ?, 'around=100', "
                                        "'force_all_words=1') AS snippet FROM "
                                        "files WHERE MATCH(?) LIMIT ?,?");
-    const auto fileRows = db_->query(sql, { q.text, sql::escapeMatch(q.text), q.offset, q.limit });
+    if (q.limit <= 0 || q.offset < 0 || q.offset >= 1000) return hits;
+    // The file table contains one row per torrent. Select candidates first,
+    // filter/sort their parents, and only then apply the requested page.
+    // Manticore's default max_matches is 1000. This intentionally bounds
+    // synchronous UI work; broad queries are not a full-index global sort.
+    const auto fileRows = db_->query(sql, { q.text, sql::escapeMatch(q.text), 0, 1000 });
     if (fileRows.isEmpty())
         return hits;
 
@@ -473,6 +478,7 @@ QVector<SearchHit> TorrentRepository::searchFiles(const SearchQuery& q)
     parents.whereInIds(QStringLiteral("id"), parentIds);
     parents.whereRaw(contentTypeFilter(q.contentType));
     applyRangeFilters(parents, q);
+    parents.limit(0, static_cast<int>(parentIds.size()));
     for (const auto& row : db_->query(parents.build())) {
         Torrent t = rowToTorrent(row);
         if (!wantedMatches(wantedParents.value(t.id), t.hash))
@@ -492,15 +498,25 @@ QVector<SearchHit> TorrentRepository::searchFiles(const SearchQuery& q)
     }
 
     if (const QString column = resolveSortColumn(q.sort); !column.isEmpty()) {
-        std::sort(hits.begin(), hits.end(), [&](const SearchHit& a, const SearchHit& b) {
-            if (column == QLatin1String("seeders"))
-                return q.descending ? a.torrent.seeders > b.torrent.seeders : a.torrent.seeders < b.torrent.seeders;
-            if (column == QLatin1String("size"))
-                return q.descending ? a.torrent.size > b.torrent.size : a.torrent.size < b.torrent.size;
+        auto less = [&](const SearchHit& a, const SearchHit& b) {
+            const auto& x = a.torrent;
+            const auto& y = b.torrent;
+            if (column == QLatin1String("seeders")) return x.seeders < y.seeders;
+            if (column == QLatin1String("leechers")) return x.leechers < y.leechers;
+            if (column == QLatin1String("size")) return x.size < y.size;
+            if (column == QLatin1String("name")) return x.name.localeAwareCompare(y.name) < 0;
+            if (column == QLatin1String("added")) return x.added < y.added;
+            if (column == QLatin1String("files")) return x.files < y.files;
+            if (column == QLatin1String("completed")) return x.completed < y.completed;
             return false;
+        };
+        std::stable_sort(hits.begin(), hits.end(), [&](const SearchHit& a, const SearchHit& b) {
+            if (less(a, b)) return !q.descending;
+            if (less(b, a)) return q.descending;
+            return a.torrent.hash < b.torrent.hash;
         });
     }
-    return hits;
+    return hits.mid(q.offset, q.limit);
 }
 
 QVector<Torrent> TorrentRepository::recent(int limit)

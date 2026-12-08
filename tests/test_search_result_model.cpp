@@ -9,6 +9,7 @@ class TestSearchResultModel : public QObject {
 private slots:
     void countsAndProvenance();
     void localFileMatchReplacesRemoteStats();
+    void sortsAllColumnsAndLiveCounts();
 };
 
 static SearchHit remoteHit()
@@ -67,6 +68,29 @@ void TestSearchResultModel::localFileMatchReplacesRemoteStats()
     QCOMPARE(model.getTorrent(0).seeders, 20);
     QVERIFY(!model.getHit(0).remote);
     QCOMPARE(model.getHit(0).matchingPaths, hit.matchingPaths);
+}
+
+void TestSearchResultModel::sortsAllColumnsAndLiveCounts()
+{
+    SearchResultModel model;
+    auto a = remoteHit(), b = remoteHit();
+    a.torrent.name = "Alpha"; b.torrent.name = "Zulu";
+    b.torrent.hash = QString(40, QLatin1Char('b'));
+    a.torrent.size = 10; b.torrent.size = 20;
+    a.torrent.seeders = 1; b.torrent.seeders = 2;
+    a.torrent.leechers = 1; b.torrent.leechers = 2;
+    a.torrent.added = QDateTime::fromSecsSinceEpoch(100);
+    b.torrent.added = QDateTime::fromSecsSinceEpoch(200);
+    for (int column = 0; column < SearchResultModel::ColumnCount; ++column) {
+        model.sort(column, Qt::AscendingOrder);
+        model.setResults({b, a});
+        QCOMPARE(model.getTorrent(0).hash, a.torrent.hash);
+        model.sort(column, Qt::DescendingOrder);
+        QCOMPARE(model.getTorrent(0).hash, b.torrent.hash);
+    }
+    model.sort(SearchResultModel::SeedersColumn, Qt::DescendingOrder);
+    model.updateCounts(a.torrent.hash, 3, -1, -1);
+    QCOMPARE(model.getTorrent(0).hash, a.torrent.hash);
 }
 
 QTEST_GUILESS_MAIN(TestSearchResultModel)

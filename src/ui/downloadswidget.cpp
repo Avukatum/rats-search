@@ -3,6 +3,8 @@
 #include "app/favorites_store.h"
 #include "domain/torrent.h"
 #include "format.h"
+#include "torrentmenu.h"
+#include <QMenu>
 #include "services/download_service.h"
 #include "services/search_service.h"
 #include <QDesktopServices>
@@ -326,6 +328,10 @@ void DownloadsWidget::addDownloadItem(const QString& hash, const QString& name, 
     connect(item, &DownloadItemWidget::cancelRequested, this, &DownloadsWidget::onCancelRequested);
     connect(item, &DownloadItemWidget::openRequested, this, &DownloadsWidget::onOpenRequested);
     connect(item, &DownloadItemWidget::favoriteRequested, this, &DownloadsWidget::onFavoriteRequested);
+    item->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(item, &QWidget::customContextMenuRequested, this, [this, hash, item](const QPoint& pos) {
+        showDownloadContextMenu(hash, item->mapToGlobal(pos));
+    });
 
     if (app_ && app_->favorites())
         item->setFavorite(app_->favorites()->isFavorite(hash));
@@ -461,9 +467,14 @@ void DownloadsWidget::onFavoriteRequested(const QString& hash)
         return;
     }
 
-    // Prefer the fully indexed torrent (poster, votes, trackers). Fall back to
-    // the live download metadata when it hasn't been indexed.
+    fav->add(torrentForDownload(hash));
+}
+
+rats::domain::Torrent DownloadsWidget::torrentForDownload(const QString& hash) const
+{
     rats::domain::Torrent torrent;
+    if (!app_ || !app_->downloads()) return torrent;
+    // Prefer the fully indexed torrent; fall back to live download metadata.
     if (app_->search()) {
         if (auto indexed = app_->search()->get(hash))
             torrent = *indexed;
@@ -479,9 +490,19 @@ void DownloadsWidget::onFavoriteRequested(const QString& hash)
             torrent.fileList.append({ f.path, f.size });
     }
 
-    fav->add(torrent);
-    // The button refresh is driven by FavoritesStore::favoritesChanged →
-    // refreshFavorites(), so no direct setFavorite() call is needed here.
+    return torrent;
+}
+
+void DownloadsWidget::showDownloadContextMenu(const QString& hash, const QPoint& globalPos)
+{
+    const auto torrent = torrentForDownload(hash);
+    if (!torrent.isValid()) return;
+    QMenu menu(this);
+    rats::ui::addStandardTorrentMenu(&menu, this, torrent, app_ ? app_->favorites() : nullptr,
+        [this](const rats::domain::Torrent& t) { emit exportTorrentRequested(t); },
+        [this](const rats::domain::Torrent& t) { emit torrentSelected(t); });
+    // Pause/resume, cancel and open remain available on the download card.
+    menu.exec(globalPos);
 }
 
 void DownloadsWidget::refreshFavorites()

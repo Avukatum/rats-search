@@ -82,6 +82,7 @@
 #include <QResizeEvent>
 #include <QSettings>
 #include <QSet>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QStandardPaths>
@@ -138,6 +139,7 @@ MainWindow::MainWindow(rats::app::Application* app, QWidget* parent)
     // After the widgets it restores exist, and before connectSignals(): restoring
     // the search combos and filters must not fire a search.
     loadSettings();
+    applySearchSort();
 
     // Hand the running application to every tab/panel, then wire the signals.
     wireWidgets();
@@ -266,6 +268,8 @@ void MainWindow::setupUi()
     sortComboBox->addItem(tr("Sort: Date ↑"), "added_asc");
     sortComboBox->addItem(tr("Sort: Name A-Z"), "name_asc");
     sortComboBox->addItem(tr("Sort: Name Z-A"), "name_desc");
+    sortComboBox->addItem(tr("Sort: Leechers ↓"), "leechers_desc");
+    sortComboBox->addItem(tr("Sort: Leechers ↑"), "leechers_asc");
     sortComboBox->setMinimumHeight(44);
 
     setupSearchHistory();
@@ -316,6 +320,7 @@ void MainWindow::setupUi()
     resultsTableView->setSelectionBehavior(QAbstractItemView::SelectRows);
     resultsTableView->setSelectionMode(QAbstractItemView::SingleSelection);
     resultsTableView->setAlternatingRowColors(true);
+    resultsTableView->horizontalHeader()->setSortIndicator(SearchResultModel::SeedersColumn, Qt::DescendingOrder);
     resultsTableView->setSortingEnabled(true);
     resultsTableView->horizontalHeader()->setStretchLastSection(true);
     resultsTableView->verticalHeader()->setVisible(false);
@@ -615,6 +620,20 @@ void MainWindow::connectSearchSignals()
             &MainWindow::refreshSearchHistory);
     }
     connect(sortComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MainWindow::onSortOrderChanged);
+    connect(resultsTableView->horizontalHeader(), &QHeaderView::sortIndicatorChanged, this,
+        [this](int column, Qt::SortOrder order) {
+            QString key;
+            switch (column) {
+            case SearchResultModel::NameColumn: key = "name"; break;
+            case SearchResultModel::SizeColumn: key = "size"; break;
+            case SearchResultModel::SeedersColumn: key = "seeders"; break;
+            case SearchResultModel::LeechersColumn: key = "leechers"; break;
+            case SearchResultModel::DateColumn: key = "added"; break;
+            default: return;
+            }
+            const int index = sortComboBox->findData(key + (order == Qt::DescendingOrder ? "_desc" : "_asc"));
+            if (index >= 0 && index != sortComboBox->currentIndex()) sortComboBox->setCurrentIndex(index);
+        });
 
     // Changing a filter re-runs the current query so results update in place.
     connect(typeComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
@@ -688,6 +707,13 @@ void MainWindow::connectTabSignals()
     });
     connect(favoritesWidget, &FavoritesWidget::torrentDoubleClicked, this, &MainWindow::openMagnetLink);
     connect(favoritesWidget, &FavoritesWidget::exportTorrentRequested, this, &MainWindow::exportTorrentToFile);
+
+    // Downloads also use the shared torrent context menu.
+    connect(downloadsWidget, &DownloadsWidget::torrentSelected, this, [this](const Torrent& t) {
+        tabSelection_[downloadsWidget] = t;
+        showTorrentDetails(t);
+    });
+    connect(downloadsWidget, &DownloadsWidget::exportTorrentRequested, this, &MainWindow::exportTorrentToFile);
 
     // Activity tab: "Top" shortcut button switches to the Top tab.
     connect(activityWidget, &ActivityWidget::navigateToTop, this,
@@ -1130,6 +1156,8 @@ void MainWindow::performSearch(const QString& query)
         sort = "added";
     else if (sortData.startsWith("name"))
         sort = "name";
+    else if (sortData.startsWith("leechers"))
+        sort = "leechers";
 
     SearchService::Request req;
     req.query = query;
@@ -1146,6 +1174,7 @@ void MainWindow::performSearch(const QString& query)
     req.filesMax = filters.filesMax;
 
     searchResultModel->clearResults();
+    applySearchSort();
 
     // Local torrent search (synchronous).
     QVector<SearchHit> hits;
@@ -1466,11 +1495,27 @@ void MainWindow::onTorrentDoubleClicked(const QModelIndex& index)
         openMagnetLink(torrent);
 }
 
+void MainWindow::applySearchSort()
+{
+    const QString key = sortComboBox->currentData().toString();
+    int column = SearchResultModel::SeedersColumn;
+    if (key.startsWith("name")) column = SearchResultModel::NameColumn;
+    else if (key.startsWith("size")) column = SearchResultModel::SizeColumn;
+    else if (key.startsWith("leechers")) column = SearchResultModel::LeechersColumn;
+    else if (key.startsWith("added")) column = SearchResultModel::DateColumn;
+    const auto order = key.endsWith("_desc") ? Qt::DescendingOrder : Qt::AscendingOrder;
+    const QSignalBlocker block(resultsTableView->horizontalHeader());
+    resultsTableView->horizontalHeader()->setSortIndicator(column, order);
+    searchResultModel->sort(column, order);
+}
+
 void MainWindow::onSortOrderChanged(int index)
 {
     Q_UNUSED(index);
     if (!currentSearchQuery_.isEmpty())
         performSearch(currentSearchQuery_);
+    else
+        applySearchSort();
 }
 
 void MainWindow::updateRefreshButtonSize()
@@ -1757,35 +1802,20 @@ void MainWindow::showTorrentContextMenu(const QPoint& pos)
         return;
 
     QMenu contextMenu(this);
-    rats::ui::addTorrentActions(
-        &contextMenu, this, torrent, [this](const QString& message) { showStatusMessage(message, 2000); });
-
-    contextMenu.addSeparator();
-
-    // Favorites.
-    if (app_->favorites()) {
-        if (app_->favorites()->isFavorite(torrent.hash)) {
-            QAction* removeFavAction = contextMenu.addAction(tr("★ Remove from Favorites"));
-            connect(removeFavAction, &QAction::triggered, [this, torrent]() {
-                app_->favorites()->remove(torrent.hash);
-                showStatusMessage(tr("Removed from favorites"), 2000);
-            });
-        } else {
-            QAction* addFavAction = contextMenu.addAction(tr("⭐ Add to Favorites"));
-            connect(addFavAction, &QAction::triggered, [this, torrent]() {
-                addToFavorites(torrent);
-                showStatusMessage(tr("Added to favorites: %1").arg(torrent.name), 2000);
-            });
-        }
-    }
-
-    contextMenu.addSeparator();
-
-    QAction* exportAction = contextMenu.addAction(tr("💾 Export to .torrent file..."));
-    connect(exportAction, &QAction::triggered, [this, torrent]() { exportTorrentToFile(torrent); });
-
-    QAction* detailsAction = contextMenu.addAction(tr("Show Details"));
-    connect(detailsAction, &QAction::triggered, [this, index]() { onTorrentSelected(index); });
+    rats::ui::addStandardTorrentMenu(&contextMenu, this, torrent, app_->favorites(),
+        [this](const Torrent& t) { exportTorrentToFile(t); },
+        [this](const Torrent& t) {
+            // Resolve by hash: live count updates can reorder the table while
+            // the menu is open.
+            for (int row = 0; row < searchResultModel->rowCount(); ++row) {
+                if (searchResultModel->getTorrent(row).hash == t.hash) {
+                    resultsTableView->setCurrentIndex(searchResultModel->index(row, 0));
+                    onTorrentSelected(searchResultModel->index(row, 0));
+                    return;
+                }
+            }
+        },
+        [this](const QString& message) { showStatusMessage(message, 2000); });
 
     contextMenu.exec(resultsTableView->viewport()->mapToGlobal(pos));
 }

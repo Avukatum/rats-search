@@ -451,6 +451,8 @@ or they will be added automatically when you create or import a torrent.</source
         <source>Sort: Name A-Z</source>
         <translation>Сортировка: имя А-Я</translation>
     </message>
+    <message><source>Sort: Leechers ↓</source><translation>Сортировка: личеры ↓</translation></message>
+    <message><source>Sort: Leechers ↑</source><translation>Сортировка: личеры ↑</translation></message>
     <message>
         <location filename="../src/ui/mainwindow.cpp" line="243"/>
         <source>Sort: Name Z-A</source>
@@ -1757,7 +1759,7 @@ Do you want to install the update now?</source>
     </message>
     <message>
         <source>Enable BEP 33 statistics</source>
-        <translation>Включить статистику BEP 33 (mod)</translation>
+        <translation>Получать статистику BEP 33</translation>
     </message>
     <message>
         <source>Estimate seeders and leechers through DHT when opening torrent details or checking via API</source>

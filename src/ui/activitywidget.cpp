@@ -390,12 +390,17 @@ void ActivityWidget::onContextMenu(const QPoint& pos)
         return;
 
     QMenu contextMenu(this);
-    rats::ui::addTorrentActions(&contextMenu, this, torrent);
-
-    contextMenu.addSeparator();
-
-    QAction* exportAction = contextMenu.addAction(tr("💾 Export to .torrent file..."));
-    connect(exportAction, &QAction::triggered, [this, torrent]() { emit exportTorrentRequested(torrent); });
+    rats::ui::addStandardTorrentMenu(&contextMenu, this, torrent, app_ ? app_->favorites() : nullptr,
+        [this](const rats::domain::Torrent& t) { emit exportTorrentRequested(t); },
+        [this](const rats::domain::Torrent& t) {
+            for (int row = 0; row < torrentList_->count(); ++row) {
+                if (torrentList_->item(row)->data(Qt::UserRole).toString().compare(t.hash, Qt::CaseInsensitive) == 0) {
+                    torrentList_->setCurrentRow(row);
+                    break;
+                }
+            }
+            emit torrentSelected(t);
+        });
 
     contextMenu.exec(torrentList_->viewport()->mapToGlobal(pos));
 }

@@ -1,6 +1,7 @@
 #ifndef DOWNLOADSWIDGET_H
 #define DOWNLOADSWIDGET_H
 
+#include "domain/torrent.h"
 #include <QHBoxLayout>
 #include <QHash>
 #include <QJsonObject>
@@ -76,6 +77,10 @@ public:
 
     void setApplication(rats::app::Application* app);
 
+signals:
+    void torrentSelected(const rats::domain::Torrent& torrent);
+    void exportTorrentRequested(const rats::domain::Torrent& torrent);
+
 private slots:
     void onDownloadStarted(const QString& hash);
     void onProgressUpdated(const QString& hash, const QJsonObject& progress);
@@ -87,6 +92,8 @@ private slots:
     void onFavoriteRequested(const QString& hash);
 
 private:
+    rats::domain::Torrent torrentForDownload(const QString& hash) const;
+    void showDownloadContextMenu(const QString& hash, const QPoint& globalPos);
     void setupUi();
     void loadDownloads();
     void addDownloadItem(const QString& hash, const QString& name, qint64 size);

@@ -184,12 +184,17 @@ void TorrentTableWidget::handleContextMenu(const QPoint& pos)
 QMenu* TorrentTableWidget::buildContextMenu(const rats::domain::Torrent& torrent)
 {
     QMenu* menu = new QMenu(this);
-    rats::ui::addTorrentActions(menu, this, torrent);
-
-    menu->addSeparator();
-
-    QAction* exportAction = menu->addAction(tr("💾 Export to .torrent file..."));
-    connect(exportAction, &QAction::triggered, this, [this, torrent]() { emit exportTorrentRequested(torrent); });
+    rats::ui::addStandardTorrentMenu(menu, this, torrent, app_ ? app_->favorites() : nullptr,
+        [this](const rats::domain::Torrent& t) { emit exportTorrentRequested(t); },
+        [this](const rats::domain::Torrent& t) {
+            for (int row = 0; row < model_->rowCount(); ++row) {
+                if (model_->getTorrent(row).hash == t.hash) {
+                    tableView_->setCurrentIndex(model_->index(row, 0));
+                    break;
+                }
+            }
+            emit torrentSelected(t);
+        });
 
     return menu;
 }
