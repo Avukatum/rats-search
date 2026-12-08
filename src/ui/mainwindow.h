@@ -294,6 +294,7 @@ private:
     QSystemTrayIcon* trayIcon = nullptr;
     QMenu* trayMenu = nullptr;
     bool trayNotificationShown_ = false;
+    bool forceTrayQuit_ = false; // Scoped to the explicit tray Quit action.
 
     // Set once the user has committed to installing an update. While true,
     // closeEvent() shuts the app down unconditionally — no tray-hide, no

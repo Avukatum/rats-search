@@ -14,6 +14,10 @@ inline QString russianEnglishRegex()
 {
     return QString::fromUtf8(R"((?-i)\A[\x20-\x7EА-Яа-яЁё№«»–—…“”‘’]+\z)");
 }
+inline QString cyrillicEnglishRegex()
+{
+    return QString::fromUtf8(R"((?-i)\A[\x20-\x7E\x{0400}-\x{04FF}№«»–—…“”‘’]+\z)");
+}
 inline QString englishRegex()
 {
     return QString::fromLatin1(R"((?-i)\A[\x20-\x7E]+\z)");

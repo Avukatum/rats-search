@@ -80,6 +80,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QResizeEvent>
+#include <QScopedValueRollback>
 #include <QSettings>
 #include <QSet>
 #include <QSignalBlocker>
@@ -373,7 +374,7 @@ void MainWindow::setupUi()
     auto* refreshActionLayout = new QHBoxLayout(refreshActionSlot);
     refreshActionLayout->setContentsMargins(0, 0, 0, 0);
     refreshActionLayout->setSpacing(0);
-    refreshDataButton_ = new QPushButton(tr("Refresh data (mod)"), refreshActionSlot);
+    refreshDataButton_ = new QPushButton(tr("Refresh data"), refreshActionSlot);
     refreshDataButton_->setObjectName("refreshDataButton");
     refreshDataButton_->setAutoDefault(false);
     refreshDataButton_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
@@ -1279,7 +1280,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
 
     // Hide to tray instead of closing if enabled.
     bool closeToTray = config ? config->trayOnClose() : false;
-    if (closeToTray && trayIcon && trayIcon->isVisible()) {
+    if (!forceTrayQuit_ && closeToTray && trayIcon && trayIcon->isVisible()) {
         hide();
         if (!trayNotificationShown_) {
             trayIcon->showMessage(tr("Rats Search"), tr("Application is still running in the system tray."),
@@ -1534,7 +1535,7 @@ void MainWindow::updateRefreshButtonSize()
     int width = 0;
     // Reserve room for progress without relayout on every completed hash.
     // Recompute only when setting up the button or applying a new theme/font.
-    for (const QString& label : {tr("Refresh data (mod)"),
+    for (const QString& label : {tr("Refresh data"),
              tr("Stopping (%1/%2)").arg(8888).arg(8888),
              tr("Stop refresh (%1/%2)").arg(8888).arg(8888)}) {
         refreshDataButton_->setText(label);
@@ -1556,6 +1557,15 @@ void MainWindow::updateRefreshButton()
     if (!refreshDataButton_ || !tabWidget) return;
     const auto* tab = tabWidget->currentWidget();
     const bool eligible = tab && tab != activityWidget && tab != downloadsWidget;
+    const QString phase = refreshRunning_
+        ? (refreshCancelled_ ? QStringLiteral("stopping") : QStringLiteral("running"))
+        : QStringLiteral("idle");
+    if (refreshDataButton_->property("refreshPhase").toString() != phase) {
+        refreshDataButton_->setProperty("refreshPhase", phase);
+        refreshDataButton_->style()->unpolish(refreshDataButton_);
+        refreshDataButton_->style()->polish(refreshDataButton_);
+        refreshDataButton_->update();
+    }
     if (refreshRunning_) {
         refreshDataButton_->setText((refreshCancelled_ ? tr("Stopping (%1/%2)") : tr("Stop refresh (%1/%2)"))
             .arg(refreshDone_).arg(refreshHashes_.size()));
@@ -1564,7 +1574,7 @@ void MainWindow::updateRefreshButton()
             tr("Data received: %1; no data: %2; skipped: %3. Already submitted requests finish normally.")
                 .arg(refreshFound_).arg(refreshNoData_).arg(refreshSkipped_));
     } else {
-        refreshDataButton_->setText(tr("Refresh data (mod)"));
+        refreshDataButton_->setText(tr("Refresh data"));
         refreshDataButton_->setEnabled(eligible);
         const QString hint = tr("Refresh only loaded torrents in this tab, using enabled statistics and website-info sources.");
         refreshDataButton_->setToolTip(refreshSummary_.isEmpty() ? hint : hint + QLatin1Char('\n') + refreshSummary_);
@@ -1582,7 +1592,7 @@ void MainWindow::onRefreshDataClicked()
     }
     auto* trackers = app_->trackers();
     if (!trackers || (!trackers->countsEnabled() && !trackers->infoEnabled())) {
-        QMessageBox::information(this, tr("Refresh data (mod)"), tr("Enable at least one statistics or website-info source in Settings."));
+        QMessageBox::information(this, tr("Refresh data"), tr("Enable at least one statistics or website-info source in Settings."));
         return;
     }
 
@@ -2547,8 +2557,7 @@ void MainWindow::setupSystemTray()
 
     QAction* quitAction = trayMenu->addAction(tr("Quit"));
     connect(quitAction, &QAction::triggered, [this]() {
-        if (app_->config())
-            app_->config()->setTrayOnClose(false); // Force actual close
+        QScopedValueRollback<bool> forceQuit(forceTrayQuit_, true);
         close();
     });
 

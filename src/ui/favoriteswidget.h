@@ -4,15 +4,13 @@
 #include "torrenttablewidget.h"
 
 class QLabel;
-class QPushButton;
-class QMenu;
 
 /**
  * @brief FavoritesWidget - user's bookmarked torrents.
  *
  * Thin subclass of TorrentTableWidget: loads via app_->favorites()->favorites(),
  * refreshes on the FavoritesStore favoritesChanged signal and adds a
- * "Remove from Favorites" action (context menu + toolbar button).
+ * header and empty state. Standard context menu handles favorite removal.
  */
 class FavoritesWidget : public TorrentTableWidget {
     Q_OBJECT
@@ -23,18 +21,11 @@ public:
 protected:
     void refresh() override;
     void onApplicationSet() override;
-    void onSelectionChanged(const rats::domain::Torrent& torrent, bool valid) override;
-
-private slots:
-    void onRemoveClicked();
-
 private:
     void setupControls();
-    void removeFavorite(const QString& hash);
 
     QLabel* statusLabel_ = nullptr;
     QLabel* emptyLabel_ = nullptr;
-    QPushButton* removeButton_ = nullptr;
 };
 
 #endif // FAVORITESWIDGET_H

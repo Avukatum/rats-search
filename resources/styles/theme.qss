@@ -796,21 +796,35 @@ QPushButton#refreshDataButton {
     min-height: 0;
 }
 
-QTabBar::tab:hover:!selected,
-QPushButton#refreshDataButton:hover {
+QTabBar::tab:hover:!selected {
     background-color: @surfaceHover;
     color: @text;
 }
 
-QTabBar::tab:selected,
-QPushButton#refreshDataButton:pressed {
+QTabBar::tab:selected {
     background-color: @accentSoft;
     color: @accent;
 }
 
+QPushButton#refreshDataButton {
+    background-color: #EAB308;
+    color: #201900;
+}
+QPushButton#refreshDataButton:hover:enabled { background-color: #FACC15; }
+QPushButton#refreshDataButton:pressed:enabled { background-color: #CA8A04; }
+QPushButton#refreshDataButton[refreshPhase="running"] {
+    background-color: #DC2626;
+    color: white;
+}
+QPushButton#refreshDataButton[refreshPhase="running"]:hover:enabled { background-color: #C81E1E; }
+QPushButton#refreshDataButton[refreshPhase="running"]:pressed:enabled { background-color: #B91C1C; }
 QPushButton#refreshDataButton:disabled {
-    background-color: transparent;
-    color: @textDisabled;
+    background-color: #808080;
+    color: #171717;
+}
+QPushButton#refreshDataButton[refreshPhase="stopping"]:disabled {
+    background-color: #991B1B;
+    color: white;
 }
 
 /* ============================================================

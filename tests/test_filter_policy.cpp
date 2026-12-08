@@ -237,6 +237,22 @@ void TestFilterPolicy::testNamePresets()
              QString::fromUtf8("Українська"), QString::fromUtf8("Беларускі ў"), QString::fromUtf8("Café"),
              QString::fromUtf8("Kelvin"), QStringLiteral("abc\n")})
         QVERIFY(!policy.accepts(makeTorrent(name, ContentType::Video)));
+    s.namingRegExp = cyrillicEnglishRegex();
+    QVERIFY(compileNameRegex(s.namingRegExp).isValid());
+    policy.setSettings(s);
+    for (const auto& name : {QString::fromUtf8("Українська Є Ї Ґ"), QString::fromUtf8("Беларускі ў"),
+             QString::fromUtf8("Српски Ђ Ћ"), QString::fromUtf8("Қазақша Ә Ғ Ң Ү Ұ І"),
+             QString::fromUtf8("Ёж № 1 — «Привет»"), QStringLiteral("Windows 11 [x64]")})
+        QVERIFY(policy.accepts(makeTorrent(name, ContentType::Video)));
+    for (const auto& name : {QString::fromUtf8("日本語"), QString::fromUtf8("中文"),
+             QString::fromUtf8("한국어"), QString::fromUtf8("Café"),
+             QString::fromUtf8("Kelvin"), QStringLiteral("abc\n")})
+        QVERIFY(!policy.accepts(makeTorrent(name, ContentType::Video)));
+    s.namingRegExpNegative = true;
+    policy.setSettings(s);
+    QVERIFY(!policy.accepts(makeTorrent(QString::fromUtf8("Українська"), ContentType::Video)));
+    QVERIFY(policy.accepts(makeTorrent(QString::fromUtf8("日本語"), ContentType::Video)));
+    s.namingRegExpNegative = false;
     s.namingRegExp = englishRegex();
     policy.setSettings(s);
     QVERIFY(policy.accepts(makeTorrent("Windows [x64]", ContentType::Software)));

@@ -4,8 +4,6 @@
 
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QMenu>
-#include <QPushButton>
 #include <QTableView>
 #include <QVBoxLayout>
 
@@ -31,13 +29,6 @@ void FavoritesWidget::setupControls()
     statusLabel_ = new QLabel(this);
     statusLabel_->setObjectName("statusLabel");
     headerLayout->addWidget(statusLabel_);
-
-    removeButton_ = new QPushButton(tr("Remove from Favorites"), this);
-    removeButton_->setObjectName("dangerButton");
-    removeButton_->setCursor(Qt::PointingHandCursor);
-    removeButton_->setEnabled(false);
-    connect(removeButton_, &QPushButton::clicked, this, &FavoritesWidget::onRemoveClicked);
-    headerLayout->addWidget(removeButton_);
 
     mainLayout_->insertWidget(0, headerRow);
 
@@ -80,25 +71,4 @@ void FavoritesWidget::refresh()
     emptyLabel_->setVisible(isEmpty);
     tableView_->setVisible(!isEmpty);
     statusLabel_->setText(isEmpty ? QString() : tr("%n favorite(s)", nullptr, static_cast<int>(torrents.size())));
-    removeButton_->setEnabled(false);
-}
-
-void FavoritesWidget::onSelectionChanged(const rats::domain::Torrent&, bool valid)
-{
-    removeButton_->setEnabled(valid);
-}
-
-void FavoritesWidget::onRemoveClicked()
-{
-    const rats::domain::Torrent torrent = selectedTorrent();
-    if (torrent.isValid()) {
-        removeFavorite(torrent.hash);
-    }
-}
-
-void FavoritesWidget::removeFavorite(const QString& hash)
-{
-    if (app_ && app_->favorites()) {
-        app_->favorites()->remove(hash);
-    }
 }

@@ -316,7 +316,13 @@ void TestConfigStore::metadataLimitsRoundTrip()
     QCOMPARE(reloaded.spiderMetadataConcurrency(), 15);
     config_->fromJson(QJsonObject{{"spider.metadataTimeoutSecs", 1}, {"spider.metadataConcurrency", 100}});
     QCOMPARE(config_->spiderMetadataTimeoutSecs(), 5);
-    QCOMPARE(config_->spiderMetadataConcurrency(), 50);
+    QCOMPARE(config_->spiderMetadataConcurrency(), 100);
+    config_->setSpiderMetadataConcurrency(201);
+    QCOMPARE(config_->spiderMetadataConcurrency(), 200);
+    QVERIFY(config_->save());
+    ConfigStore maxReloaded(path_);
+    QVERIFY(maxReloaded.load());
+    QCOMPARE(maxReloaded.spiderMetadataConcurrency(), 200);
     config_->setSpiderMetadataTimeoutSecs(999);
     config_->setSpiderMetadataConcurrency(0);
     QCOMPARE(config_->spiderMetadataTimeoutSecs(), 120);
@@ -405,6 +411,7 @@ void TestConfigStore::metadataSourceScheduling()
     QVERIFY((fill(15, {{true, true, true}}) == std::array<int, 3>{{8, 3, 4}}));
     QVERIFY((fill(30, {{false, true, true}}) == std::array<int, 3>{{0, 21, 9}}));
     QVERIFY((fill(50, {{false, false, true}}) == std::array<int, 3>{{0, 0, 50}}));
+    QVERIFY((fill(200, {{true, true, true}}) == std::array<int, 3>{{100, 40, 60}}));
     QCOMPARE(chooseMetadataSource(10, {{false, false, false}}, {{0, 0, 0}}, 0), -1);
     QCOMPARE(chooseMetadataSource(1, {{true, true, true}}, {{0, 0, 0}}, 1), 1);
     QCOMPARE(chooseMetadataSource(1, {{true, true, true}}, {{0, 0, 0}}, 2), 2);

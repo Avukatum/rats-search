@@ -336,7 +336,7 @@ or they will be added automatically when you create or import a torrent.</source
     <message><source>New torrents will be rejected until the name filter is corrected in Settings:
 %1</source><translation>Новые раздачи будут отклоняться, пока фильтр названий не будет исправлен в настройках:
 %1</translation></message>
-    <message><source>Refresh data (mod)</source><translation>Обновить данные (mod)</translation></message>
+    <message><source>Refresh data</source><translation>Обновить данные</translation></message>
     <message><source>Stopping (%1/%2)</source><translation>Остановка (%1/%2)</translation></message>
     <message><source>Stop refresh (%1/%2)</source><translation>Остановить (%1/%2)</translation></message>
     <message><source>Data received: %1; no data: %2; skipped: %3. Already submitted requests finish normally.</source><translation>Получены данные: %1; нет данных: %2; пропущено: %3. Уже отправленные запросы завершатся штатно.</translation></message>
@@ -1538,7 +1538,7 @@ Do you want to install the update now?</source>
     <message><source>Correct the regular expression before continuing:
 %1</source><translation>Исправьте регулярное выражение перед продолжением:
 %1</translation></message>
-    <message><source>Connect to Rats Search P2P network (mod)</source><translation>Подключаться к P2P-сети Rats Search (mod)</translation></message>
+    <message><source>Connect to Rats Search P2P network</source><translation>Подключаться к P2P-сети Rats Search</translation></message>
     <message><source>Requires restart. Disable remote search, peer exchange and replication while keeping BitTorrent DHT active.</source><translation>Требуется перезапуск. Отключает удалённый поиск, обмен с пирами и репликацию, сохраняя работу BitTorrent DHT.</translation></message>
     <message><source>Passive discovery (announce_peer)</source><translation>Пассивное обнаружение (announce_peer)</translation></message>
     <message><source>Discover hashes from incoming announce_peer messages</source><translation>Обнаруживать хеши во входящих сообщениях announce_peer</translation></message>
@@ -1546,11 +1546,11 @@ Do you want to install the update now?</source>
     <message><source>Experimental: discover hashes from incoming get_peers queries; the sender is not assumed to be a peer</source><translation>Экспериментально: обнаруживать хеши во входящих запросах get_peers; отправитель не считается пиром раздачи</translation></message>
     <message><source>Active discovery (BEP 51)</source><translation>Активное обнаружение (BEP 51)</translation></message>
     <message><source>Request info-hash samples from DHT nodes independently of passive discovery</source><translation>Запрашивать выборки хешей у DHT-узлов независимо от пассивного обнаружения</translation></message>
-    <message><source>Enable BEP 51 active discovery (mod)</source><translation>Включить активное обнаружение раздач BEP 51 (mod)</translation></message>
+    <message><source>Enable BEP 51 active discovery</source><translation>Включить активное обнаружение раздач BEP 51</translation></message>
     <message><source>Request info-hash samples from DHT nodes in addition to incoming announces</source><translation>Запрашивать выборки хешей у DHT-узлов в дополнение к входящим анонсам</translation></message>
-    <message><source>Receive peer feed</source><translation>Получать ленту от пиров (mod)</translation></message>
-    <message><source>Import incoming torrent announcements</source><translation>Импортировать входящие анонсы раздач (mod)</translation></message>
-    <message><source>Enable descriptions and covers</source><translation>Получать описания и обложки (mod)</translation></message>
+    <message><source>Receive peer feed</source><translation>Получать ленту от пиров</translation></message>
+    <message><source>Import incoming torrent announcements</source><translation>Импортировать входящие анонсы раздач</translation></message>
+    <message><source>Enable descriptions and covers</source><translation>Получать описания и обложки</translation></message>
     <message>
         <location filename="../src/ui/settingsdialog.cpp" line="28"/>
         <source>Settings</source>
@@ -1838,7 +1838,7 @@ Do you want to install the update now?</source>
     <message>
         <location filename="../src/ui/settingsdialog.cpp" line="357"/>
         <source>Russian + English only</source>
-        <translation>Только русский и английский</translation>
+        <translation>Русский + английский</translation>
     </message>
     <message>
         <location filename="../src/ui/settingsdialog.cpp" line="359"/>
@@ -1848,7 +1848,7 @@ Do you want to install the update now?</source>
     <message>
         <location filename="../src/ui/settingsdialog.cpp" line="360"/>
         <source>Ignore 'badword'</source>
-        <translation>Игнорировать «badword»</translation>
+        <translation>Исключить слово «badword»</translation>
     </message>
     <message>
         <location filename="../src/ui/settingsdialog.cpp" line="374"/>
@@ -2066,6 +2066,18 @@ Do you want to install the update now?</source>
         <source>Select Data Directory</source>
         <translation>Выберите каталог данных</translation>
     </message>
+    <message><source>Default</source><translation>По умолчанию</translation></message>
+    <message><source>Font used throughout the interface</source><translation>Шрифт, используемый во всём интерфейсе</translation></message>
+    <message><source>Font:</source><translation>Шрифт:</translation></message>
+    <message><source>Size of the interface text relative to the default</source><translation>Размер текста интерфейса относительно размера по умолчанию</translation></message>
+    <message><source>Font size:</source><translation>Размер шрифта:</translation></message>
+    <message><source>Ask for confirmation before exiting</source><translation>Запрашивать подтверждение перед выходом</translation></message>
+    <message><source>Logging</source><translation>Журналирование</translation></message>
+    <message><source> MB</source><translation> МБ</translation></message>
+    <message><source>Total disk space used by the log file and its rotated copies</source><translation>Общий объём дискового пространства, занимаемый журналом и его архивными копиями</translation></message>
+    <message><source>Maximum log size:</source><translation>Максимальный размер журнала:</translation></message>
+    <message><source>* Shared by %1 and its rotated copies (.1 - .%2). Once the limit is reached the oldest entries are dropped. Applies immediately.</source><translation>* Общий лимит для %1 и его архивных копий (.1 – .%2). При достижении лимита самые старые записи удаляются. Применяется сразу.</translation></message>
+    <message><source>Cyrillic + English</source><translation>Кириллица + английский</translation></message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

@@ -282,7 +282,7 @@ QWidget* SettingsDialog::createNetworkTab()
     QFormLayout* p2pLayout = new QFormLayout(p2pGroup);
     p2pLayout->setSpacing(10);
 
-    ratsP2pCheck_ = new QCheckBox(tr("Connect to Rats Search P2P network (mod)"));
+    ratsP2pCheck_ = new QCheckBox(tr("Connect to Rats Search P2P network"));
     ratsP2pCheck_->setToolTip(tr("Requires restart. Disable remote search, peer exchange and replication while keeping BitTorrent DHT active."));
     p2pLayout->addRow(ratsP2pCheck_);
     p2pConnectionsSpin_ = new QSpinBox();
@@ -350,9 +350,13 @@ QWidget* SettingsDialog::createIndexerTab()
     getPeersDiscoveryCheck_->setToolTip(tr("Experimental: discover hashes from incoming get_peers queries; the sender is not assumed to be a peer"));
     bep51Check_ = new QCheckBox(tr("Active discovery (BEP 51)"));
     bep51Check_->setToolTip(tr("Request info-hash samples from DHT nodes independently of passive discovery"));
+    auto* discoveryOptions = new QWidget(indexerGroup);
+    auto* discoveryLayout = new QVBoxLayout(discoveryOptions);
+    discoveryLayout->setContentsMargins(20, 0, 0, 0);
+    discoveryLayout->setSpacing(indexerLayout->spacing());
+    indexerLayout->addRow(discoveryOptions);
     for (auto* check : {announceDiscoveryCheck_, getPeersDiscoveryCheck_, bep51Check_}) {
-        check->setContentsMargins(20, 0, 0, 0);
-        indexerLayout->addRow(check);
+        discoveryLayout->addWidget(check);
         check->setEnabled(indexerCheck_->isChecked());
         connect(indexerCheck_, &QCheckBox::toggled, check, &QCheckBox::setEnabled);
     }
@@ -427,6 +431,7 @@ QWidget* SettingsDialog::createFiltersTab()
     regexExamples->addItem(tr("Examples..."), "");
     regexExamples->addItem(tr("Russian + English only"),
         rats::common::russianEnglishRegex());
+    regexExamples->addItem(tr("Cyrillic + English"), rats::common::cyrillicEnglishRegex());
     regexExamples->addItem(tr("English only"), rats::common::englishRegex());
     regexExamples->addItem(tr("Ignore 'badword'"), R"(^((?!badword).)*$)");
 
