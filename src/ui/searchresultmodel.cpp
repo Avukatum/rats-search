@@ -45,9 +45,9 @@ QVariant SearchResultModel::data(const QModelIndex& index, int role) const
         case SizeColumn:
             return rats::ui::formatSize(torrent.size);
         case SeedersColumn:
-            return torrent.seeders;
+            return torrent.knownSeeders();
         case LeechersColumn:
-            return torrent.leechers;
+            return torrent.knownLeechers();
         case DateColumn:
             return rats::ui::formatDate(torrent.added);
         default:
@@ -66,8 +66,8 @@ QVariant SearchResultModel::data(const QModelIndex& index, int role) const
     } else if (role == Qt::ToolTipRole) {
         QString tip = QString("Info Hash: %1\nSeeders: %2\nLeechers: %3\nSize: %4\nFiles: %5")
                           .arg(torrent.hash)
-                          .arg(torrent.seeders)
-                          .arg(torrent.leechers)
+                          .arg(rats::ui::formatCount(torrent.knownSeeders()))
+                          .arg(rats::ui::formatCount(torrent.knownLeechers()))
                           .arg(rats::ui::formatSize(torrent.size))
                           .arg(torrent.files);
         // The row is tinted for these; say why, and name the peer it came from.
@@ -163,13 +163,11 @@ void SearchResultModel::updateCounts(const QString& hash, int seeders, int leech
         auto& t = results_[i].torrent;
         if (t.hash.compare(hash, Qt::CaseInsensitive) != 0)
             continue;
-        const bool changed = (seeders >= 0 && seeders != t.seeders)
-            || (leechers >= 0 && leechers != t.leechers)
-            || (completed >= 0 && completed != t.completed);
+        const bool changed = (seeders >= 0 && seeders != t.knownSeeders())
+            || (leechers >= 0 && leechers != t.knownLeechers())
+            || (completed >= 0 && completed != t.knownCompleted());
         if (!changed) return;
-        if (seeders >= 0) t.seeders = seeders;
-        if (leechers >= 0) t.leechers = leechers;
-        if (completed >= 0) t.completed = completed;
+        t.applyKnownCounts(seeders, leechers, completed);
         emit dataChanged(index(i, 0), index(i, ColumnCount - 1), { Qt::DisplayRole, Qt::ToolTipRole });
         if (sortColumn_ == SeedersColumn || sortColumn_ == LeechersColumn)
             applyCurrentSort();
@@ -184,7 +182,8 @@ void SearchResultModel::setLocalTorrent(const Torrent& torrent)
         if (hit.torrent.hash.compare(torrent.hash, Qt::CaseInsensitive) != 0)
             continue;
         const bool wasRemote = hit.remote;
-        const bool countsChanged = hit.torrent.seeders != torrent.seeders || hit.torrent.leechers != torrent.leechers;
+        const bool countsChanged = hit.torrent.knownSeeders() != torrent.knownSeeders()
+            || hit.torrent.knownLeechers() != torrent.knownLeechers();
         hit.torrent = torrent;
         hit.remote = false;
         hit.sourcePeerId.clear();
@@ -315,12 +314,15 @@ void SearchResultModel::applyCurrentSort()
         return false;
     };
 
-    if (order == Qt::AscendingOrder) {
-        std::stable_sort(results_.begin(), results_.end(), lessThan);
-    } else {
-        std::stable_sort(results_.begin(), results_.end(),
-            [&lessThan](const SearchHit& a, const SearchHit& b) { return lessThan(b, a); });
-    }
+    std::stable_sort(results_.begin(), results_.end(), [&](const SearchHit& a, const SearchHit& b) {
+        auto known = [column](const Torrent& t) {
+            if (column == SeedersColumn) return t.knownSeeders() >= 0;
+            if (column == LeechersColumn) return t.knownLeechers() >= 0;
+            return true;
+        };
+        if (known(a.torrent) != known(b.torrent)) return known(a.torrent);
+        return order == Qt::AscendingOrder ? lessThan(a, b) : lessThan(b, a);
+    });
 
     // Rebuild a hash -> new row map to remap persistent indexes
     QHash<QString, int> rowByHash;

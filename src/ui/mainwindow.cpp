@@ -1687,9 +1687,7 @@ void MainWindow::onTabChanged(int index)
         selectedTorrent = tabSelection_.value(currentWidget);
         if (selectedTorrent.isValid() && app_->torrents()) {
             if (const auto stored = app_->torrents()->get(selectedTorrent.hash, false)) {
-                if (stored->seeders >= 0) selectedTorrent.seeders = stored->seeders;
-                if (stored->leechers >= 0) selectedTorrent.leechers = stored->leechers;
-                if (stored->completed >= 0) selectedTorrent.completed = stored->completed;
+                selectedTorrent.applyKnownCounts(stored->knownSeeders(), stored->knownLeechers(), stored->knownCompleted());
             }
         }
         if (selectedTorrent.isValid() && app_->trackers()) app_->trackers()->applyRecentCounts(selectedTorrent);

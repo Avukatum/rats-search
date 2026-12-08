@@ -10,6 +10,7 @@ private slots:
     void countsAndProvenance();
     void localFileMatchReplacesRemoteStats();
     void sortsAllColumnsAndLiveCounts();
+    void measuredZeroIsNotUnknown();
 };
 
 static SearchHit remoteHit()
@@ -91,6 +92,26 @@ void TestSearchResultModel::sortsAllColumnsAndLiveCounts()
     model.sort(SearchResultModel::SeedersColumn, Qt::DescendingOrder);
     model.updateCounts(a.torrent.hash, 3, -1, -1);
     QCOMPARE(model.getTorrent(0).hash, a.torrent.hash);
+}
+
+void TestSearchResultModel::measuredZeroIsNotUnknown()
+{
+    SearchResultModel model;
+    auto a = remoteHit(), b = remoteHit();
+    b.torrent.hash = QString(40, QLatin1Char('b'));
+    a.torrent.seeders = b.torrent.seeders = 0;
+    model.setResults({a, b});
+    QCOMPARE(model.data(model.index(0, SearchResultModel::SeedersColumn)).toInt(), -1);
+    model.updateCounts(b.torrent.hash, 0, -1, -1);
+    for (auto order : {Qt::AscendingOrder, Qt::DescendingOrder}) {
+        model.sort(SearchResultModel::SeedersColumn, order);
+        QCOMPARE(model.getTorrent(0).hash, b.torrent.hash);
+        QCOMPARE(model.getTorrent(0).knownSeeders(), 0);
+        QCOMPARE(model.getTorrent(1).knownSeeders(), -1);
+    }
+    model.updateCounts(b.torrent.hash, -1, 0, -1);
+    QCOMPARE(model.getTorrent(0).knownSeeders(), 0);
+    QCOMPARE(model.getTorrent(0).knownLeechers(), 0);
 }
 
 QTEST_GUILESS_MAIN(TestSearchResultModel)

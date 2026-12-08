@@ -189,7 +189,7 @@ void TorrentItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
         QFont font = option.font;
         font.setBold(seeders > 0);
         painter->setFont(font);
-        painter->drawText(rect, Qt::AlignVCenter | Qt::AlignCenter, QString::number(seeders));
+        painter->drawText(rect, Qt::AlignVCenter | Qt::AlignCenter, rats::ui::formatCount(seeders));
         break;
     }
 
@@ -199,7 +199,7 @@ void TorrentItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
         QFont font = option.font;
         font.setBold(leechers > 0);
         painter->setFont(font);
-        painter->drawText(rect, Qt::AlignVCenter | Qt::AlignCenter, QString::number(leechers));
+        painter->drawText(rect, Qt::AlignVCenter | Qt::AlignCenter, rats::ui::formatCount(leechers));
         break;
     }
 

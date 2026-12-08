@@ -199,7 +199,9 @@ QVariantMap TorrentRepository::torrentRow(const Torrent& t)
     values["bad"] = t.bad;
     // A multi-row write takes its column list from the first row, so every row
     // must carry the same keys — "info" is always present, empty object or not.
-    values["info"] = t.info;
+    QJsonObject info = t.info;
+    info["_ratsCountsKnown"] = t.knownCountsMask();
+    values["info"] = info;
     return values;
 }
 
@@ -511,6 +513,13 @@ QVector<SearchHit> TorrentRepository::searchFiles(const SearchQuery& q)
             return false;
         };
         std::stable_sort(hits.begin(), hits.end(), [&](const SearchHit& a, const SearchHit& b) {
+            auto known = [&](const Torrent& t) {
+                if (column == QLatin1String("seeders")) return t.knownSeeders() >= 0;
+                if (column == QLatin1String("leechers")) return t.knownLeechers() >= 0;
+                if (column == QLatin1String("completed")) return t.knownCompleted() >= 0;
+                return true;
+            };
+            if (known(a.torrent) != known(b.torrent)) return known(a.torrent);
             if (less(a, b)) return !q.descending;
             if (less(b, a)) return q.descending;
             return a.torrent.hash < b.torrent.hash;
@@ -729,8 +738,9 @@ void TorrentRepository::saveFiles(const QString& hash, const QVector<File>& file
 
 bool TorrentRepository::updateTrackerCounts(const QString& hash, int seeders, int leechers, int completed)
 {
-    const RowSlot slot = resolve(hash);
-    if (!slot.taken || !slot.ours)
+    if (seeders < 0 && leechers < 0 && completed < 0) return false;
+    const RowSlot slot = resolve(hash, true);
+    if (!slot.taken || !slot.ours || !slot.stored)
         return false;
     // A DHT estimate can be unavailable (e.g. a saturated Bloom filter).
     // Negative counts mean unknown: do not overwrite previously stored values.
@@ -741,6 +751,11 @@ bool TorrentRepository::updateTrackerCounts(const QString& hash, int seeders, in
         values.insert(QStringLiteral("leechers"), leechers);
     if (completed >= 0)
         values.insert(QStringLiteral("completed"), completed);
+    Torrent measured = *slot.stored;
+    measured.applyKnownCounts(seeders, leechers, completed);
+    QJsonObject info = measured.info;
+    info["_ratsCountsKnown"] = measured.knownCountsMask();
+    values.insert(QStringLiteral("info"), info);
     if (!db_->update(kTorrents, values, { { "id", slot.id } }))
         return false;
     emit torrentUpdated(hash);
@@ -783,7 +798,8 @@ bool TorrentRepository::mergeInfo(const QString& hash, const QJsonObject& info)
 
     QJsonObject merged = existing->info;
     for (auto it = info.constBegin(); it != info.constEnd(); ++it)
-        merged[it.key()] = it.value();
+        if (it.key() != QLatin1String("_ratsCountsKnown")) merged[it.key()] = it.value();
+    merged["_ratsCountsKnown"] = existing->knownCountsMask();
     if (!db_->update(kTorrents, { { "info", merged } }, { { "id", existing->id } }))
         return false;
     emit torrentUpdated(hash);
@@ -996,8 +1012,10 @@ Torrent TorrentRepository::rowToTorrent(const QVariantMap& row) const
     const QString infoStr = row.value(QStringLiteral("info")).toString();
     if (!infoStr.isEmpty()) {
         const QJsonDocument doc = QJsonDocument::fromJson(infoStr.toUtf8());
-        if (doc.isObject())
+        if (doc.isObject()) {
             t.info = doc.object();
+            t.countsMask = t.info.take(QStringLiteral("_ratsCountsKnown")).toInt(0) & 7;
+        }
     }
     return t;
 }

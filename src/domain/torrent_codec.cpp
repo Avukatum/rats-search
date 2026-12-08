@@ -41,6 +41,7 @@ QJsonObject toJson(const Torrent& t, ToJsonOptions options)
     obj["seeders"] = t.seeders;
     obj["leechers"] = t.leechers;
     obj["completed"] = t.completed;
+    obj["countsKnown"] = t.knownCountsMask();
     obj["trackersChecked"] = t.trackersChecked.isValid() ? t.trackersChecked.toMSecsSinceEpoch() : 0;
     obj["good"] = t.good;
     obj["bad"] = t.bad;
@@ -85,6 +86,7 @@ Torrent torrentFromJson(const QJsonObject& obj)
     t.seeders = obj["seeders"].toInt();
     t.leechers = obj["leechers"].toInt();
     t.completed = obj["completed"].toInt();
+    t.countsMask = obj["countsKnown"].toInt(0) & 7;
     t.good = obj["good"].toInt();
     t.bad = obj["bad"].toInt();
 

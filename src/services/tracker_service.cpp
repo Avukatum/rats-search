@@ -79,9 +79,7 @@ const TrackerService::RecentCounts* TrackerService::recentCounts(const QString& 
 void TrackerService::applyRecentCounts(domain::Torrent& torrent) const
 {
     if (const auto* counts = recentCounts(torrent.hash)) {
-        if (counts->seeders >= 0) torrent.seeders = counts->seeders;
-        if (counts->leechers >= 0) torrent.leechers = counts->leechers;
-        if (counts->completed >= 0) torrent.completed = counts->completed;
+        torrent.applyKnownCounts(counts->seeders, counts->leechers, counts->completed);
     }
 }
 

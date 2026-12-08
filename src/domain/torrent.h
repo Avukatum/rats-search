@@ -40,6 +40,22 @@ struct Torrent {
     int bad = 0; // down-votes
     QJsonObject info; // scraped extras: poster, description, tracker payloads
     QVector<File> fileList;
+    // Explicit validity bits for measured counts (1 seeders, 2 leechers, 4 completed).
+    // Legacy records cannot prove that a stored zero was ever measured.
+    int countsMask = 0;
+    int knownCountsMask() const noexcept {
+        return (countsMask & 7) | (seeders > 0 ? 1 : 0) |
+            (leechers > 0 ? 2 : 0) | (completed > 0 ? 4 : 0);
+    }
+    int knownSeeders() const noexcept { return (knownCountsMask() & 1) ? seeders : -1; }
+    int knownLeechers() const noexcept { return (knownCountsMask() & 2) ? leechers : -1; }
+    int knownCompleted() const noexcept { return (knownCountsMask() & 4) ? completed : -1; }
+    void applyKnownCounts(int s, int l, int c) noexcept {
+        countsMask = knownCountsMask();
+        if (s >= 0) { seeders = s; countsMask |= 1; }
+        if (l >= 0) { leechers = l; countsMask |= 2; }
+        if (c >= 0) { completed = c; countsMask |= 4; }
+    }
 
     bool isValid() const;
     QString magnetLink() const;

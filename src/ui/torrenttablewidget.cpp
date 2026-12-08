@@ -76,7 +76,7 @@ void TorrentTableWidget::setApplication(rats::app::Application* app)
             [this](const QString& hash) {
                 if (!model_->containsHash(hash)) return;
                 if (const auto stored = app_->torrents()->get(hash, false))
-                    model_->updateCounts(hash, stored->seeders, stored->leechers, stored->completed);
+                    model_->updateCounts(hash, stored->knownSeeders(), stored->knownLeechers(), stored->knownCompleted());
             });
     }
     onApplicationSet();
@@ -129,9 +129,7 @@ void TorrentTableWidget::setTorrents(const QVector<rats::domain::Torrent>& torre
         // Feed/favorites and previously loaded pages may carry old snapshots.
         if (app_ && app_->torrents()) {
             if (const auto stored = app_->torrents()->get(t.hash, false)) {
-                if (stored->seeders >= 0) hit.torrent.seeders = stored->seeders;
-                if (stored->leechers >= 0) hit.torrent.leechers = stored->leechers;
-                if (stored->completed >= 0) hit.torrent.completed = stored->completed;
+                hit.torrent.applyKnownCounts(stored->knownSeeders(), stored->knownLeechers(), stored->knownCompleted());
             }
         }
         if (app_ && app_->trackers()) app_->trackers()->applyRecentCounts(hit.torrent);

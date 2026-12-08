@@ -131,9 +131,7 @@ void ActivityWidget::setApplication(rats::app::Application* app)
         auto updateCounts = [this](const QString& hash, int seeders, int leechers, int completed) {
             const QString key = hash.toLower();
             auto apply = [&](rats::domain::Torrent& t) {
-                if (seeders >= 0) t.seeders = seeders;
-                if (leechers >= 0) t.leechers = leechers;
-                if (completed >= 0) t.completed = completed;
+                t.applyKnownCounts(seeders, leechers, completed);
             };
             auto queued = queuedByHash_.find(key);
             if (queued != queuedByHash_.end()) apply(queued.value());
@@ -158,7 +156,7 @@ void ActivityWidget::setApplication(rats::app::Application* app)
                     const QString key = hash.toLower();
                     if (!queuedByHash_.contains(key) && !displayedTorrents_.contains(key)) return;
                     if (const auto stored = app_->torrents()->get(hash, false))
-                        updateCounts(hash, stored->seeders, stored->leechers, stored->completed);
+                        updateCounts(hash, stored->knownSeeders(), stored->knownLeechers(), stored->knownCompleted());
                 });
 
         // Load initial recent torrents
@@ -301,8 +299,9 @@ QListWidgetItem* ActivityWidget::createTorrentItem(const rats::domain::Torrent& 
     if (torrent.size > 0) {
         secondaryText = QString("%1  •  ").arg(sizeStr);
     }
-    if (torrent.seeders > 0 || torrent.leechers > 0) {
-        secondaryText += QString("🌱 %1 / %2  •  ").arg(torrent.seeders).arg(torrent.leechers);
+    if (torrent.knownSeeders() >= 0 || torrent.knownLeechers() >= 0) {
+        secondaryText += QString("🌱 %1 / %2  •  ")
+            .arg(rats::ui::formatCount(torrent.knownSeeders()), rats::ui::formatCount(torrent.knownLeechers()));
     }
     if (torrent.added.isValid()) {
         secondaryText += dateStr;
@@ -323,8 +322,8 @@ QListWidgetItem* ActivityWidget::createTorrentItem(const rats::domain::Torrent& 
     // Set tooltip with full name
     item->setToolTip(QString("%1\nHash: %2\nSize: %3\nSeeders: %4 | Leechers: %5")
             .arg(torrent.name, torrent.hash, sizeStr)
-            .arg(torrent.seeders)
-            .arg(torrent.leechers));
+            .arg(rats::ui::formatCount(torrent.knownSeeders()))
+            .arg(rats::ui::formatCount(torrent.knownLeechers())));
 
     return item;
 }

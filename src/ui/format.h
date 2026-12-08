@@ -10,6 +10,11 @@
 // strings from, so their formatting stays consistent.
 namespace rats::ui {
 
+inline QString formatCount(int count)
+{
+    return count < 0 ? QStringLiteral("—") : QString::number(count);
+}
+
 inline QString formatSize(qint64 bytes)
 {
     if (bytes <= 0)

@@ -446,9 +446,7 @@ void TorrentDetailsPanel::setTorrent(const rats::domain::Torrent& torrent)
     if (app_ && app_->torrents()) {
         if (const auto stored = app_->torrents()->get(currentHash_, false)) {
             currentTorrent_.info = stored->info;
-            if (stored->seeders >= 0) currentTorrent_.seeders = stored->seeders;
-            if (stored->leechers >= 0) currentTorrent_.leechers = stored->leechers;
-            if (stored->completed >= 0) currentTorrent_.completed = stored->completed;
+            currentTorrent_.applyKnownCounts(stored->knownSeeders(), stored->knownLeechers(), stored->knownCompleted());
         }
     }
     if (app_ && app_->trackers()) {
@@ -470,9 +468,9 @@ void TorrentDetailsPanel::setTorrent(const rats::domain::Torrent& torrent)
     contentTypeLabel_->setText(rats::ui::contentTypeIcon(torrent.contentType) + " " + typeName);
 
     // Stats
-    seedersLabel_->setText(QString::number(currentTorrent_.seeders));
-    leechersLabel_->setText(QString::number(currentTorrent_.leechers));
-    completedLabel_->setText(QString::number(currentTorrent_.completed));
+    seedersLabel_->setText(rats::ui::formatCount(currentTorrent_.knownSeeders()));
+    leechersLabel_->setText(rats::ui::formatCount(currentTorrent_.knownLeechers()));
+    completedLabel_->setText(rats::ui::formatCount(currentTorrent_.knownCompleted()));
 
     // Info
     sizeLabel_->setText(rats::ui::formatSize(torrent.size));
@@ -540,9 +538,9 @@ void TorrentDetailsPanel::clear()
     titleLabel_->setText(tr("Select a torrent"));
     contentTypeLabel_->clear();
 
-    seedersLabel_->setText("0");
-    leechersLabel_->setText("0");
-    completedLabel_->setText("0");
+    seedersLabel_->setText(QStringLiteral("—"));
+    leechersLabel_->setText(QStringLiteral("—"));
+    completedLabel_->setText(QStringLiteral("—"));
 
     sizeLabel_->setText("-");
     filesLabel_->setText("-");
@@ -806,13 +804,11 @@ QString TorrentDetailsPanel::makeBreakable(const QString& text) const
 
 void TorrentDetailsPanel::updateTrackerStats(int seeders, int leechers, int completed)
 {
-    if (seeders >= 0) currentTorrent_.seeders = seeders;
-    if (leechers >= 0) currentTorrent_.leechers = leechers;
-    if (completed >= 0) currentTorrent_.completed = completed;
+    currentTorrent_.applyKnownCounts(seeders, leechers, completed);
 
-    seedersLabel_->setText(QString::number(currentTorrent_.seeders));
-    leechersLabel_->setText(QString::number(currentTorrent_.leechers));
-    completedLabel_->setText(QString::number(currentTorrent_.completed));
+    seedersLabel_->setText(rats::ui::formatCount(currentTorrent_.knownSeeders()));
+    leechersLabel_->setText(rats::ui::formatCount(currentTorrent_.knownLeechers()));
+    completedLabel_->setText(rats::ui::formatCount(currentTorrent_.knownCompleted()));
 }
 
 // ============================================================================
@@ -874,7 +870,7 @@ void TorrentDetailsPanel::onTorrentUpdated(const QString& hash)
     }
 
     // Refresh swarm counts.
-    updateTrackerStats(updated->seeders, updated->leechers, updated->completed);
+    updateTrackerStats(updated->knownSeeders(), updated->knownLeechers(), updated->knownCompleted());
 
     // Refresh scraped tracker info (poster/description/links). A counts-only
     // update leaves the loading indicator alone: the website scrape may still be

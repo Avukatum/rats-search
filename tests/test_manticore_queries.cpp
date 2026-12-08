@@ -52,6 +52,7 @@ private slots:
     void testSearchByName();
     void testSearchByHash();
     void testUpdateTrackerCounts();
+    void testKnownZeroCountsPersist();
     void testStatistics();
     void testRecent();
     void testTop();
@@ -255,6 +256,30 @@ void TestManticoreQueries::testUpdateTrackerCounts()
     QCOMPARE(got->seeders, 111);
     QCOMPARE(got->leechers, 22);
     QCOMPARE(got->completed, 3);
+}
+
+void TestManticoreQueries::testKnownZeroCountsPersist()
+{
+    auto t = makeTorrent(999987, "known zero test");
+    t.seeders = t.leechers = t.completed = 0;
+    QVERIFY(repo_->add(t));
+    QVERIFY(waitForTorrent(t.hash));
+    auto stored = repo_->get(t.hash);
+    QVERIFY(stored);
+    QCOMPARE(stored->knownSeeders(), -1);
+    QCOMPARE(stored->knownLeechers(), -1);
+    QVERIFY(repo_->updateTrackerCounts(t.hash, 0, -1, -1));
+    stored = repo_->get(t.hash);
+    QVERIFY(stored);
+    QCOMPARE(stored->knownSeeders(), 0);
+    QCOMPARE(stored->knownLeechers(), -1);
+    QVERIFY(repo_->mergeInfo(t.hash, QJsonObject{{"description", "test"}}));
+    stored = repo_->get(t.hash);
+    QVERIFY(stored);
+    QCOMPARE(stored->knownSeeders(), 0);
+    QCOMPARE(stored->knownLeechers(), -1);
+    QCOMPARE(stored->info.value("description").toString(), QString("test"));
+    QVERIFY(repo_->remove(t.hash));
 }
 
 void TestManticoreQueries::testStatistics()
