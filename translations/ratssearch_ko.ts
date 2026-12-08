@@ -1457,6 +1457,9 @@ Do you want to install the update now?</source>
         <source>I Accept</source>
         <translation>동의합니다</translation>
     </message>
+    <message><source>Refresh data</source><translation>데이터 새로 고침</translation></message>
+    <message><source>Stop refresh (%1/%2)</source><translation>새로 고침 중지 (%1/%2)</translation></message>
+    <message><source>Stopping (%1/%2)</source><translation>중지 중 (%1/%2)</translation></message>
 </context>
 <context>
     <name>QObject</name>
@@ -2003,6 +2006,10 @@ Do you want to install the update now?</source>
         <source>Select Data Directory</source>
         <translation>데이터 디렉터리 선택</translation>
     </message>
+    <message><source>Cyrillic + English</source><translation>키릴 문자 + 영어</translation></message>
+    <message><source>Spider pool size:</source><translation>크롤러 풀 크기:</translation></message>
+    <message><source>Maximum number of DHT contacts retained by the spider per address family. Default: 2000.</source><translation>주소 패밀리별로 크롤러가 유지하는 DHT 연락처의 최대 수입니다. 기본값: 2000.</translation></message>
+    <message><source>Connect to Rats Search P2P network</source><translation>Rats Search P2P 네트워크에 연결</translation></message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

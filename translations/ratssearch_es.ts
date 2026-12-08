@@ -1458,6 +1458,9 @@ La aplicación se cerrará y se reiniciará automáticamente.
         <source>I Accept</source>
         <translation>Acepto</translation>
     </message>
+    <message><source>Refresh data</source><translation>Actualizar datos</translation></message>
+    <message><source>Stop refresh (%1/%2)</source><translation>Detener actualización (%1/%2)</translation></message>
+    <message><source>Stopping (%1/%2)</source><translation>Deteniendo (%1/%2)</translation></message>
 </context>
 <context>
     <name>QObject</name>
@@ -2004,6 +2007,10 @@ La aplicación se cerrará y se reiniciará automáticamente.
         <source>Select Data Directory</source>
         <translation>Seleccione el directorio de datos</translation>
     </message>
+    <message><source>Cyrillic + English</source><translation>Cirílico + inglés</translation></message>
+    <message><source>Spider pool size:</source><translation>Tamaño del grupo del rastreador:</translation></message>
+    <message><source>Maximum number of DHT contacts retained by the spider per address family. Default: 2000.</source><translation>Número máximo de contactos DHT que conserva el rastreador por familia de direcciones. Predeterminado: 2000.</translation></message>
+    <message><source>Connect to Rats Search P2P network</source><translation>Conectarse a la red P2P de Rats Search</translation></message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

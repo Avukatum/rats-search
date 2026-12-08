@@ -1457,6 +1457,9 @@ Do you want to install the update now?</source>
         <source>I Accept</source>
         <translation>同意する</translation>
     </message>
+    <message><source>Refresh data</source><translation>データを更新</translation></message>
+    <message><source>Stop refresh (%1/%2)</source><translation>更新を停止 (%1/%2)</translation></message>
+    <message><source>Stopping (%1/%2)</source><translation>停止中 (%1/%2)</translation></message>
 </context>
 <context>
     <name>QObject</name>
@@ -2003,6 +2006,10 @@ Do you want to install the update now?</source>
         <source>Select Data Directory</source>
         <translation>データディレクトリの選択</translation>
     </message>
+    <message><source>Cyrillic + English</source><translation>キリル文字 + 英語</translation></message>
+    <message><source>Spider pool size:</source><translation>クローラープールのサイズ:</translation></message>
+    <message><source>Maximum number of DHT contacts retained by the spider per address family. Default: 2000.</source><translation>アドレスファミリーごとにクローラーが保持する DHT ノードの最大数。既定値: 2000。</translation></message>
+    <message><source>Connect to Rats Search P2P network</source><translation>Rats Search の P2P ネットワークに接続する</translation></message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

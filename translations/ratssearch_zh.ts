@@ -1457,6 +1457,9 @@ Do you want to install the update now?</source>
         <source>I Accept</source>
         <translation>我接受</translation>
     </message>
+    <message><source>Refresh data</source><translation>刷新数据</translation></message>
+    <message><source>Stop refresh (%1/%2)</source><translation>停止刷新 (%1/%2)</translation></message>
+    <message><source>Stopping (%1/%2)</source><translation>正在停止 (%1/%2)</translation></message>
 </context>
 <context>
     <name>QObject</name>
@@ -2003,6 +2006,10 @@ Do you want to install the update now?</source>
         <source>Select Data Directory</source>
         <translation>选择数据目录</translation>
     </message>
+    <message><source>Cyrillic + English</source><translation>西里尔字母 + 英语</translation></message>
+    <message><source>Spider pool size:</source><translation>爬虫节点池大小：</translation></message>
+    <message><source>Maximum number of DHT contacts retained by the spider per address family. Default: 2000.</source><translation>爬虫为每种地址族保留的 DHT 节点的最大数量。默认值：2000。</translation></message>
+    <message><source>Connect to Rats Search P2P network</source><translation>连接到 Rats Search P2P 网络</translation></message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

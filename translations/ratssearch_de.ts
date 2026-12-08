@@ -1458,6 +1458,9 @@ Möchten Sie das Update jetzt installieren?</translation>
         <source>I Accept</source>
         <translation>Ich stimme zu</translation>
     </message>
+    <message><source>Refresh data</source><translation>Daten aktualisieren</translation></message>
+    <message><source>Stop refresh (%1/%2)</source><translation>Aktualisierung stoppen (%1/%2)</translation></message>
+    <message><source>Stopping (%1/%2)</source><translation>Wird gestoppt (%1/%2)</translation></message>
 </context>
 <context>
     <name>QObject</name>
@@ -2004,6 +2007,10 @@ Möchten Sie das Update jetzt installieren?</translation>
         <source>Select Data Directory</source>
         <translation>Datenverzeichnis auswählen</translation>
     </message>
+    <message><source>Cyrillic + English</source><translation>Kyrillisch + Englisch</translation></message>
+    <message><source>Spider pool size:</source><translation>Spider-Poolgröße:</translation></message>
+    <message><source>Maximum number of DHT contacts retained by the spider per address family. Default: 2000.</source><translation>Maximale Anzahl von DHT-Kontakten im Spider-Pool je Adressfamilie. Standard: 2000.</translation></message>
+    <message><source>Connect to Rats Search P2P network</source><translation>Mit dem Rats Search-P2P-Netzwerk verbinden</translation></message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>
