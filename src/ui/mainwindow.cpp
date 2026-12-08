@@ -367,9 +367,17 @@ void MainWindow::setupUi()
         mainTabBar_->setCurrentIndex((mainTabBar_->currentIndex() + mainTabBar_->count() - 1) % mainTabBar_->count());
     });
 
-    refreshDataButton_ = new QPushButton(tr("Refresh data (mod)"), centralWidget);
+    // Reserve room for the longest progress label, but paint only the natural
+    // button width so its accent halo matches the neighboring tabs.
+    auto* refreshActionSlot = new QWidget(centralWidget);
+    auto* refreshActionLayout = new QHBoxLayout(refreshActionSlot);
+    refreshActionLayout->setContentsMargins(0, 0, 0, 0);
+    refreshActionLayout->setSpacing(0);
+    refreshDataButton_ = new QPushButton(tr("Refresh data (mod)"), refreshActionSlot);
     refreshDataButton_->setObjectName("refreshDataButton");
     refreshDataButton_->setAutoDefault(false);
+    refreshDataButton_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    refreshActionLayout->addWidget(refreshDataButton_, 0, Qt::AlignLeft | Qt::AlignVCenter);
     refreshDataButton_->setCursor(Qt::PointingHandCursor);
     updateRefreshButtonSize();
     connect(refreshDataButton_, &QPushButton::clicked, this, &MainWindow::onRefreshDataClicked);
@@ -380,7 +388,7 @@ void MainWindow::setupUi()
     // The last tab already has a 2px right margin in the shared theme.
     tabHeader->setSpacing(0);
     tabHeader->addWidget(mainTabBar_, 0, Qt::AlignVCenter);
-    tabHeader->addWidget(refreshDataButton_, 0, Qt::AlignVCenter);
+    tabHeader->addWidget(refreshActionSlot, 0, Qt::AlignVCenter);
     tabHeader->addStretch(1);
 
     mainSplitter->addWidget(tabWidget);
@@ -1533,7 +1541,14 @@ void MainWindow::updateRefreshButtonSize()
         width = qMax(width, refreshDataButton_->sizeHint().width());
     }
     refreshDataButton_->setText(current);
-    refreshDataButton_->setFixedWidth(width);
+    // The slot stays wide enough for progress; the button itself follows its
+    // text. Use the actual tab height (also after theme/font changes).
+    refreshDataButton_->parentWidget()->setFixedWidth(width);
+    if (mainTabBar_ && mainTabBar_->count() > 0) {
+        mainTabBar_->ensurePolished();
+        const int tabHeight = mainTabBar_->tabRect(0).height();
+        if (tabHeight > 0) refreshDataButton_->setFixedHeight(tabHeight);
+    }
 }
 
 void MainWindow::updateRefreshButton()
