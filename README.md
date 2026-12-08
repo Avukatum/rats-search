@@ -24,6 +24,7 @@
 
 - **[BEP 33](https://www.bittorrent.org/beps/bep_0033.html)** — оценка числа сидов и личеров непосредственно через DHT, без обязательного обращения к публичным трекерам. Статистика запрашивается при индексировании собственным DHT-пауком и при открытии карточки раздачи. Результаты DHT переиспользуются; автоматическая массовая перепроверка базы не запускается.
 - **[BEP 51](https://www.bittorrent.org/beps/bep_0051.html)** — экспериментальный активный сбор хешей (выключен по умолчанию); в v10 перераспределены слоты получения метаданных и добавлена INFO-диагностика.
+- **DHT-индексатор (v12)** — независимые источники announce_peer, входящий get_peers и BEP 51; динамическое распределение 10 слотов, прямой запрос пиров к узлу BEP 51, ограничение повторов повреждённых метаданных. Неизвестные значения статистики отображаются как «—», измеренные нули — как 0. Исправлена сортировка, унифицированы контекстные меню.
 - **Тайм-аут индексатора (v11)** — экспериментально сокращён с 60 до 30 секунд для обоих путей получения метаданных; количество параллельных операций не изменено.
 - **Режим без Rats P2P** — отключение распределённого поиска и обмена с Rats-клиентами без отключения BitTorrent DHT (после перезапуска).
 - **[BEP 42](https://www.bittorrent.org/beps/bep_0042.html)** — улучшено определение внешнего IP-адреса для уменьшения необоснованных смен DHT Node ID.
@@ -37,8 +38,11 @@
 
 | Раздел | Настройка | По умолчанию |
 | --- | --- | --- |
-| Индексатор | Включить статистику BEP 33 (mod) | Вкл. |
-| Индексатор | Включить активное обнаружение раздач BEP 51 (mod) | Выкл. |
+| DHT-индексатор | Включить DHT-индексатор | Вкл. |
+| DHT-индексатор | Пассивное обнаружение (announce_peer) | Вкл. |
+| DHT-индексатор | Пассивное обнаружение (get_peers) | Выкл. (экспериментально) |
+| DHT-индексатор | Активное обнаружение (BEP 51) | Выкл. |
+| DHT-индексатор | Получать статистику BEP 33 | Вкл. |
 | Сеть / P2P | Подключаться к P2P-сети Rats Search (mod), перезапуск | Вкл. |
 | Индексатор | Получать описания и обложки (mod) | Вкл. |
 | Сеть / P2P | Получать ленту от пиров (mod) | Вкл. |
@@ -64,6 +68,7 @@ Thanks to [DEgITx](https://github.com/DEgITx) and all upstream contributors for 
 
 - **[BEP 33](https://www.bittorrent.org/beps/bep_0033.html)** — estimates seeders and leechers directly through DHT without relying on public trackers. Statistics are requested during local DHT indexing and when opening torrent details. DHT results are reused; the entire database is not periodically rechecked.
 - **[BEP 51](https://www.bittorrent.org/beps/bep_0051.html)** — experimental active hash discovery (off by default); v10 rebalances metadata slots and adds INFO diagnostics.
+- **DHT indexer (v12)** — independent announce_peer, incoming get_peers and BEP 51 discovery sources; dynamic sharing of ten slots, direct peer lookup at the sampling node and bounded corrupt metadata retries. Unknown swarm counts display as a dash, measured zeros as zero. Search sorting and shared context menus improved.
 - **Indexer timeout (v11)** — experimental reduction from 60 to 30 seconds for both metadata-fetch paths; concurrency is unchanged.
 - **DHT-only mode** — disable Rats peer exchange and distributed search while retaining BitTorrent DHT (requires restart).
 - **[BEP 42](https://www.bittorrent.org/beps/bep_0042.html)** — improved external IP detection to reduce unnecessary DHT node ID changes.
@@ -77,8 +82,11 @@ Thanks to [DEgITx](https://github.com/DEgITx) and all upstream contributors for 
 
 | Section | Setting | Default |
 | --- | --- | --- |
-| Indexer | Enable BEP 33 statistics | On |
-| Indexer | Enable BEP 51 active discovery (mod) | Off |
+| DHT indexer | Enable DHT indexer | On |
+| DHT indexer | Passive discovery (announce_peer) | On |
+| DHT indexer | Passive discovery (get_peers) | Off (experimental) |
+| DHT indexer | Active discovery (BEP 51) | Off |
+| DHT indexer | Enable BEP 33 statistics | On |
 | Network / P2P | Connect to Rats Search P2P network (mod), restart required | On |
 | Indexer | Enable descriptions and covers | On |
 | Network / P2P | Receive peer feed | On |

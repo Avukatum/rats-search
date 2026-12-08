@@ -66,7 +66,7 @@ IndexingService::Result IndexingService::insert(domain::Torrent torrent, bool ch
 
     if (filter_) {
         if (const QString reason = filter_->rejectionReason(torrent); !reason.isEmpty()) {
-            qInfo() << "[Indexing] rejected" << torrent.hash.left(16) << "-" << reason;
+            qInfo() << "[Indexing] rejected" << torrent.hash << "-" << reason;
             result.error = QStringLiteral("Rejected: ") + reason;
             return result;
         }
@@ -82,7 +82,7 @@ IndexingService::Result IndexingService::insert(domain::Torrent torrent, bool ch
 
     result.success = true;
     result.torrent = torrent;
-    qInfo() << "[Indexing] indexed" << torrent.hash.left(16) << torrent.name.left(50)
+    qInfo() << "[Indexing] indexed" << torrent.hash << torrent.name.left(50)
             << "size:" << (torrent.size / (1024 * 1024)) << "MB files:" << torrent.files;
 
     emit torrentIndexed(torrent);
