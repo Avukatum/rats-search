@@ -332,6 +332,9 @@ al crear o importar un torrent se añaden automáticamente.</translation>
 </context>
 <context>
     <name>MainWindow</name>
+    <message><source>Stopping</source><translation>Deteniendo</translation></message>
+    <message><source>Stop</source><translation>Detener</translation></message>
+    <message><source>Refresh</source><translation>Actualizar</translation></message>
     <message>
         <location filename="../src/ui/mainwindow.cpp" line="118"/>
         <source>Rats Search %1 - BitTorrent P2P Search Engine</source>
@@ -1520,6 +1523,7 @@ La aplicación se cerrará y se reiniciará automáticamente.
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message><source>Also search by transliteration</source><translation>Buscar también por transliteración</translation></message>
     <message>
         <location filename="../src/ui/settingsdialog.cpp" line="28"/>
         <source>Settings</source>

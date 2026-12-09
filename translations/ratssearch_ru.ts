@@ -332,6 +332,9 @@ or they will be added automatically when you create or import a torrent.</source
 </context>
 <context>
     <name>MainWindow</name>
+    <message><source>Stopping</source><translation>Остановка</translation></message>
+    <message><source>Stop</source><translation>Остановить</translation></message>
+    <message><source>Refresh</source><translation>Обновить</translation></message>
     <message><source>Invalid name filter</source><translation>Некорректный фильтр названий</translation></message>
     <message><source>New torrents will be rejected until the name filter is corrected in Settings:
 %1</source><translation>Новые раздачи будут отклоняться, пока фильтр названий не будет исправлен в настройках:
@@ -1534,6 +1537,7 @@ Do you want to install the update now?</source>
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message><source>Also search by transliteration</source><translation>Искать также по транслитерации</translation></message>
     <message><source>Invalid name filter</source><translation>Некорректный фильтр названий</translation></message>
     <message><source>Correct the regular expression before continuing:
 %1</source><translation>Исправьте регулярное выражение перед продолжением:

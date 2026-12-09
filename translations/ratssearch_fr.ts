@@ -332,6 +332,9 @@ lors de la création ou de l'import, cela se fait automatiquement.</translation>
 </context>
 <context>
     <name>MainWindow</name>
+    <message><source>Stopping</source><translation>Arrêt</translation></message>
+    <message><source>Stop</source><translation>Arrêter</translation></message>
+    <message><source>Refresh</source><translation>Actualiser</translation></message>
     <message>
         <location filename="../src/ui/mainwindow.cpp" line="118"/>
         <source>Rats Search %1 - BitTorrent P2P Search Engine</source>
@@ -1520,6 +1523,7 @@ Voulez-vous installer la mise à jour maintenant ?</translation>
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message><source>Also search by transliteration</source><translation>Rechercher aussi par translittération</translation></message>
     <message>
         <location filename="../src/ui/settingsdialog.cpp" line="28"/>
         <source>Settings</source>

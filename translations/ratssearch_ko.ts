@@ -332,6 +332,9 @@ or they will be added automatically when you create or import a torrent.</source
 </context>
 <context>
     <name>MainWindow</name>
+    <message><source>Stopping</source><translation>중지 중</translation></message>
+    <message><source>Stop</source><translation>중지</translation></message>
+    <message><source>Refresh</source><translation>새로 고침</translation></message>
     <message>
         <location filename="../src/ui/mainwindow.cpp" line="118"/>
         <source>Rats Search %1 - BitTorrent P2P Search Engine</source>
@@ -1519,6 +1522,7 @@ Do you want to install the update now?</source>
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message><source>Also search by transliteration</source><translation>로마자 표기로도 검색</translation></message>
     <message>
         <location filename="../src/ui/settingsdialog.cpp" line="28"/>
         <source>Settings</source>

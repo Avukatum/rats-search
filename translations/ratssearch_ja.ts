@@ -332,6 +332,9 @@ or they will be added automatically when you create or import a torrent.</source
 </context>
 <context>
     <name>MainWindow</name>
+    <message><source>Stopping</source><translation>停止中</translation></message>
+    <message><source>Stop</source><translation>停止</translation></message>
+    <message><source>Refresh</source><translation>更新</translation></message>
     <message>
         <location filename="../src/ui/mainwindow.cpp" line="118"/>
         <source>Rats Search %1 - BitTorrent P2P Search Engine</source>
@@ -1519,6 +1522,7 @@ Do you want to install the update now?</source>
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message><source>Also search by transliteration</source><translation>ローマ字表記でも検索する</translation></message>
     <message>
         <location filename="../src/ui/settingsdialog.cpp" line="28"/>
         <source>Settings</source>
