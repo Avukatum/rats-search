@@ -48,6 +48,7 @@
 #include <QRegularExpression>
 #include <QStringList>
 #include <QTimer>
+#include <QPointer>
 #include <memory>
 
 namespace rats::rest {
@@ -316,8 +317,86 @@ void ApiRouter::call(const QString& method, const QJsonObject& params, const Res
     it.value()(params, respond);
 }
 
+void ApiRouter::exactLookup(const QJsonObject& params, const ResultCallback& respond)
+{
+    const auto req=buildSearchRequest(params);
+    const auto hash=service::SearchService::extractInfoHash(req.query);
+    if (hash.isEmpty()) { respond(Result::failure(tr("Invalid or unsupported infohash"))); return; }
+    const auto deliver=[req,respond](const Result& result) {
+        if (!result.ok()) { respond(result); return; }
+        const auto t=domain::codec::torrentFromJson(result.data().toObject());
+        using domain::ContentType;
+        const bool typeOk=req.contentType.isEmpty() ||
+            (req.contentType==QStringLiteral("application") ?
+                t.contentType==ContentType::Software || t.contentType==ContentType::Games :
+                t.contentType==domain::contentTypeFromString(req.contentType));
+        if ((req.safeSearch && t.contentCategory==domain::ContentCategory::XXX) || !typeOk ||
+            (req.sizeMin>0 && t.size<req.sizeMin) || (req.sizeMax>0 && t.size>req.sizeMax) ||
+            (req.filesMin>0 && t.files<req.filesMin) || (req.filesMax>0 && t.files>req.filesMax)) {
+            respond(Result::failure(tr("Torrent hidden by search filters")));
+            return;
+        }
+        respond(result);
+    };
+    // Identity lookup before display filters, never fall back because a row is hidden.
+    if (const auto local=app_->search()->get(hash,true)) {
+        deliver(Result::success(domain::codec::toJson(*local,{true})));
+        return;
+    }
+    if (!exactHash_.isEmpty()) {
+        if (exactHash_!=hash || exactWaiters_.size()>=32) {
+            respond(Result::failure(tr("Another metadata lookup is running")));
+            return;
+        }
+        exactWaiters_.push_back(deliver);
+        return;
+    }
+#ifdef RATS_SEARCH_FEATURES
+    auto* transport=app_->transport();
+    auto* bt=transport ? transport->bittorrent() : nullptr;
+    if (!transport || !transport->isBitTorrentEnabled() || !bt || !bt->is_running()) {
+        respond(Result::failure(tr("BitTorrent network unavailable")));
+        return;
+    }
+    exactHash_=hash;
+    exactWaiters_.push_back(deliver);
+    qInfo() << "Interactive metadata lookup started" << hash;
+    // Application stops/drains BitTorrent before destroying the router.
+    bt->get_torrent_metadata_interactive(hash.toStdString(),
+        [ctx=QPointer<ApiRouter>(this),hash](const librats::bittorrent::TorrentInfo& info,bool success,const std::string& error) {
+            if (!ctx) return;
+            const bool verified=success && info.is_valid() && info.has_metadata()
+                && QString::fromStdString(info.info_hash_hex())==hash;
+            const auto torrent=verified ? net::toDomainTorrent(hash,info) : domain::Torrent{};
+            QMetaObject::invokeMethod(ctx.data(),[ctx,hash,verified,torrent,error=QString::fromStdString(error)] {
+                if (!ctx) return;
+                Result result=Result::failure(error.isEmpty()?tr("Metadata lookup failed"):error);
+                if (verified) {
+                    const auto inserted=ctx->app_->indexing()->insert(torrent);
+                    if (inserted.success || inserted.alreadyExists)
+                        result=Result::success(dhtTorrentJson(inserted.torrent,true));
+                    else result=Result::failure(inserted.error);
+                } else if (const auto local=ctx->app_->search()->get(hash,true)) {
+                    // A concurrently completed crawler job may already have indexed it.
+                    result=Result::success(domain::codec::toJson(*local,{true}));
+                }
+                qInfo() << "Interactive metadata lookup finished" << hash << result.ok();
+                auto waiters=std::move(ctx->exactWaiters_);
+                ctx->exactWaiters_.clear();
+                ctx->exactHash_.clear();
+                for (const auto& waiter:waiters) waiter(result);
+            },Qt::QueuedConnection);
+        },60000);
+#else
+    respond(Result::failure(tr("BitTorrent network unavailable")));
+#endif
+}
+
 void ApiRouter::registerMethods()
 {
+    add("search.exact", [this](const QJsonObject& params, const ResultCallback& respond) {
+        exactLookup(params,respond);
+    });
     // -----------------------------------------------------------------------
     // Search
     // -----------------------------------------------------------------------
@@ -327,6 +406,18 @@ void ApiRouter::registerMethods()
         // remembered exactly like one typed into the GUI (the store itself
         // honours the searchHistory setting). search.files is deliberately not
         // recorded: a client running both for one query would count it twice.
+        const auto exact=service::SearchService::extractInfoHash(req.query);
+        if (!exact.isEmpty()) {
+            app_->searchHistory()->add(exact);
+            exactLookup(params,[respond](const Result& result) {
+                QJsonArray rows;
+                if (result.ok()) rows.append(result.data());
+                // Preserve search.torrents' array-on-miss response shape.
+                respond(Result::success(rows));
+            });
+            return;
+        }
+        if (infohash::isMagnetInput(req.query)) { respond(Result::failure(tr("Invalid or unsupported infohash"))); return; }
         app_->searchHistory()->add(req.query);
         const QVector<domain::SearchHit> hits = app_->search()->searchTorrents(req);
 
@@ -334,13 +425,6 @@ void ApiRouter::registerMethods()
         for (const domain::SearchHit& hit : hits)
             results.append(domain::codec::toJson(hit));
 
-        // An info-hash query (bare hash or magnet link) with no local hit falls
-        // back to a DHT lookup on the extracted, normalized hash.
-        const QString dhtHash = service::SearchService::extractInfoHash(req.query);
-        if (hits.isEmpty() && !dhtHash.isEmpty()) {
-            dhtLookup(this, app_, dhtHash, /*includeFiles*/ false, /*asArray*/ true, respond);
-            return;
-        }
         respond(Result::success(results));
     });
 

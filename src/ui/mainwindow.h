@@ -287,6 +287,8 @@ private:
     TorrentItemDelegate* torrentDelegate = nullptr;
 
     // State
+    quint64 searchGeneration_ = 0;
+    bool exactSearchMode_ = false;
     QString currentSearchQuery_;
     QStringList currentSearchVariants_;
     qint64 cachedTorrentCount_ = 0; // Local torrent count (from statistics)

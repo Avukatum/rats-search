@@ -79,6 +79,8 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QProgressBar>
+#include <QPointer>
+#include "common/infohash.h"
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QResizeEvent>
@@ -1001,7 +1003,7 @@ void MainWindow::connectPeerSignals()
     // Remote torrent search hits stream into the search-results model.
     connect(peerApi, &rats::peer::PeerApi::remoteSearchResults, this,
         [this](const QString& query, const QJsonArray& torrents) {
-            if (currentSearchQuery_.isEmpty() || (!query.isEmpty() && !currentSearchVariants_.contains(query, Qt::CaseInsensitive)))
+            if (exactSearchMode_ || currentSearchQuery_.isEmpty() || (!query.isEmpty() && !currentSearchVariants_.contains(query, Qt::CaseInsensitive)))
                 return;
             addPeerSearchResults(torrents, false);
         });
@@ -1009,7 +1011,7 @@ void MainWindow::connectPeerSignals()
     // Remote file-search hits.
     connect(peerApi, &rats::peer::PeerApi::remoteFileSearchResults, this,
         [this](const QString& query, const QJsonArray& torrents) {
-            if (currentSearchQuery_.isEmpty() || (!query.isEmpty() && !currentSearchVariants_.contains(query, Qt::CaseInsensitive)))
+            if (exactSearchMode_ || currentSearchQuery_.isEmpty() || (!query.isEmpty() && !currentSearchVariants_.contains(query, Qt::CaseInsensitive)))
                 return;
             addPeerSearchResults(torrents, true);
         });
@@ -1200,11 +1202,15 @@ void MainWindow::performSearch(const QString& query)
     if (query.isEmpty())
         return;
 
-    currentSearchQuery_ = query;
-    // Remember what the user searched for (a no-op while history is disabled).
-    if (app_->searchHistory())
-        app_->searchHistory()->add(query);
-    qInfo() << "Search started:" << query.left(50) << (query.length() > 50 ? "..." : "");
+    const auto generation=++searchGeneration_;
+    const auto exact=SearchService::extractInfoHash(query);
+    const bool magnet=rats::infohash::isMagnetInput(query);
+    exactSearchMode_=magnet || !exact.isEmpty();
+    currentSearchQuery_ = exact.isEmpty() ? (magnet ? QStringLiteral("magnet:") : query) : exact;
+    // Never log or store tracker hints/passkeys from a magnet.
+    if (app_->searchHistory() && (!magnet || !exact.isEmpty()))
+        app_->searchHistory()->add(currentSearchQuery_);
+    qInfo() << "Search started:" << currentSearchQuery_.left(50);
     showStatusMessage(tr("🔍 Searching..."), 2000);
 
     tabWidget->setCurrentIndex(0); // switch to Search Results
@@ -1224,7 +1230,7 @@ void MainWindow::performSearch(const QString& query)
         sort = "leechers";
 
     SearchService::Request req;
-    req.query = query;
+    req.query = exact.isEmpty() ? query : exact;
     req.expandRussian = app_->config() && app_->config()->searchTransliterationEnabled()
         && SearchService::extractInfoHash(query).isEmpty();
     const auto expansion = rats::data::sql::expandSearch(query, req.expandRussian);
@@ -1243,6 +1249,26 @@ void MainWindow::performSearch(const QString& query)
 
     searchResultModel->clearResults();
     applySearchSort();
+    if (exactSearchMode_) {
+        currentSearchVariants_.clear();
+        if (exact.isEmpty()) { showStatusMessage(tr("Invalid or unsupported infohash"),8000); return; }
+        if (!app_->api()) { showStatusMessage(tr("BitTorrent network unavailable"),8000); return; }
+        QJsonObject params{{"query",exact},{"safeSearch",req.safeSearch},{"type",req.contentType},
+            {"size",QJsonObject{{"min",QJsonValue(req.sizeMin)},{"max",QJsonValue(req.sizeMax)}}},
+            {"files",QJsonObject{{"min",req.filesMin},{"max",req.filesMax}}}};
+        showStatusMessage(tr("Looking up torrent metadata..."),0);
+        app_->api()->call("search.exact",params,[self=QPointer<MainWindow>(this),generation,exact](const Result& result) {
+            if (!self || self->searchGeneration_!=generation) return;
+            if (!result.ok()) { self->showStatusMessage(result.error(),8000); return; }
+            auto t=codec::torrentFromJson(result.data().toObject());
+            if (!t.isValid() || t.hash.compare(exact,Qt::CaseInsensitive)!=0) return;
+            SearchHit hit; hit.torrent=t;
+            self->searchResultModel->addResult(hit);
+            self->showStatusMessage(result.data().toObject()["fromDHT"].toBool()
+                ? tr("Found torrent via DHT") : tr("Found torrent in local index"),5000);
+        });
+        return;
+    }
 
     // Local torrent search (synchronous).
     QVector<SearchHit> hits;
@@ -1302,23 +1328,7 @@ void MainWindow::performSearch(const QString& query)
         }
     }
 
-    // DHT fallback: an info-hash query (bare hash OR a magnet link) that isn't
-    // indexed locally — pull the metadata from the DHT and add it as a result.
-    const QString dhtHash = SearchService::extractInfoHash(query);
-    if (hits.isEmpty() && !dhtHash.isEmpty() && app_->api()) {
-        app_->api()->call(
-            "torrent.get", QJsonObject { { "hash", dhtHash }, { "files", true } }, [this, query](const Result& result) {
-                if (!result.ok() || currentSearchQuery_ != query)
-                    return;
-                Torrent t = codec::torrentFromJson(result.data().toObject());
-                if (t.isValid()) {
-                    SearchHit hit;
-                    hit.torrent = t;
-                    searchResultModel->addResult(hit);
-                    showStatusMessage(tr("✅ Found torrent via DHT"), 3000);
-                }
-            });
-    }
+
 }
 
 void MainWindow::updateStatusBar()

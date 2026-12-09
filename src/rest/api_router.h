@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QString>
 #include <functional>
+#include <vector>
 
 namespace rats::app {
 class Application;
@@ -40,6 +41,9 @@ signals:
 
 private:
     void registerMethods();
+    void exactLookup(const QJsonObject& params, const ResultCallback& respond);
+    QString exactHash_;
+    std::vector<ResultCallback> exactWaiters_;
     // Re-broadcast service-layer signals (download progress, votes, feed, config,
     // remote search hits, …) to all WebSocket clients as push events, preserving
     // the master event names/shapes so existing API clients keep working.
