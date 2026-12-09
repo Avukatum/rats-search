@@ -14,7 +14,7 @@ if (Test-Path -LiteralPath $DestinationZip) { throw 'Destination already exists.
 if ([IO.Path]::GetExtension($DestinationZip) -ne '.zip') { throw 'Destination must end in .zip.' }
 $files = @(Get-ChildItem -LiteralPath $LogDirectory -File | Where-Object { $_.Name -match '^rats-search\.log(?:\.\d+)?$' } | Sort-Object LastWriteTime,Name)
 if (!$files) { throw 'No Rats Search logs found.' }
-$pattern = 'Crawler (?:mode|admission|queue|slot|retry|metadata limits)|DHT crawler started|Spider pool applied|DHT (?:traffic|get_peers|RPC|routing)|BEP51.*(?:stats|summary)|BT (?:state|connections|socket error)|Public tracker stats|Rats P2P overlay|Manticore owned daemon verified|Manticore shutdown|Executing verified stopwait|Indexing (?:result|stats)'
+$pattern = 'Crawler (?:mode|admission|queue|slot|retry|metadata limits)|DHT crawler started|Spider pool applied|DHT (?:traffic|get_peers|RPC|routing)|BEP51.*(?:stats|summary)|BT (?:state|connections|socket error|inbound stats)|Public tracker stats|Rats P2P overlay|Manticore owned daemon verified|Manticore shutdown|Executing verified stopwait|Indexing (?:result|stats)'
 if ($IncludeMetadata) { $pattern += '|BEP33:|Metadata milestones|Crawler metadata result|Failed to get metadata for|Indexed torrent|Indexing torrent' }
 $fromText=$From.ToString('yyyy-MM-dd HH:mm:ss.fff',[Globalization.CultureInfo]::InvariantCulture)
 $toText=$To.ToString('yyyy-MM-dd HH:mm:ss.fff',[Globalization.CultureInfo]::InvariantCulture)

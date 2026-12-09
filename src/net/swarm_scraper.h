@@ -2,6 +2,7 @@
 #define RATS_NET_SWARM_SCRAPER_H
 
 #include "net/scrape_queue.h"
+#include "net/tracker_cooldown.h"
 #include "net/p2p_transport.h"
 
 #include <QHash>
@@ -18,7 +19,7 @@
 
 namespace rats::net {
 
-inline constexpr int kPublicTrackerCount = 9;
+inline constexpr int kPublicTrackerCount = 8;
 struct TrackerObservation {
     bool valid = false;
     int seeders = -1, leechers = -1;
@@ -89,6 +90,7 @@ private:
             cancelled = 0, noResponse = 0, connectFailed = 0, otherError = 0, latencyMs = 0,
             comparedOthers = 0, uniqueHigher = 0, comparedBep33 = 0, higherBep33 = 0;
     };
+    std::array<TrackerCooldown, kPublicTrackerCount> trackerCooldown_{};
     QMutex trackerStatsMutex_;
     std::array<TrackerStats, kPublicTrackerCount> trackerStats_{};
     QTimer* trackerStatsTimer_ = nullptr;
@@ -103,7 +105,7 @@ private:
         std::shared_future<P2PTransport::DhtCounts> future;
     };
     P2PTransport* dhtTransport_ = nullptr; // application owns it; stopped after this scraper
-    bool trackerChecksEnabled_ = true;
+    std::atomic<bool> trackerChecksEnabled_ { true };
     bool bep33Enabled_ = false;
     QHash<QString, PendingDht> dhtPending_;
 

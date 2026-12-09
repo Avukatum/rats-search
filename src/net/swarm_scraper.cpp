@@ -47,7 +47,6 @@ const QStringList kDefaultTrackers = {
     QStringLiteral("udp://open.demonii.com:1337/announce"),
     QStringLiteral("udp://explodie.org:6969/announce"),
     QStringLiteral("udp://tracker.evergarden.uk:1914/announce"),
-    QStringLiteral("udp://tracker.moeking.me:6969/announce"),
 };
 
 // Outcome of a single tracker announce.
@@ -141,13 +140,17 @@ void SwarmScraper::setTrackerChecksEnabled(bool enabled)
 void SwarmScraper::reportTrackerStats(const char* phase)
 {
     std::array<TrackerStats, kPublicTrackerCount> snapshot;
+    std::array<TrackerCooldown, kPublicTrackerCount> cooldown;
     {
         QMutexLocker lock(&trackerStatsMutex_);
         snapshot = trackerStats_;
+        cooldown = trackerCooldown_;
     }
     for (int i = 0; i < kDefaultTrackers.size(); ++i) {
         const auto& s = snapshot[i];
-        if (!s.attempted) continue;
+        const auto& cd = cooldown[i];
+        if (!s.attempted && !cd.skipped) continue;
+        const auto remainingMs = std::chrono::duration_cast<std::chrono::milliseconds>(cd.until-TrackerCooldown::Clock::now()).count();
         const auto completed = s.valid + s.noResponse + s.connectFailed + s.otherError;
         const auto percent = [](quint64 n, quint64 d) {
             return d ? QString::number(100.0 * double(n) / double(d), 'f', 2) : QStringLiteral("unknown");
@@ -162,7 +165,13 @@ void SwarmScraper::reportTrackerStats(const char* phase)
             << "nonzeroPctOfValid=" << percent(s.nonzero, s.valid)
             << "coveragePct=" << percent(s.nonzero, completed) << "completedKnown=0"
             << "comparedOthers=" << s.comparedOthers << "uniqueHigher=" << s.uniqueHigher
-            << "comparedBep33=" << s.comparedBep33 << "higherBep33=" << s.higherBep33;
+            << "comparedBep33=" << s.comparedBep33 << "higherBep33=" << s.higherBep33
+            << "cooldownSkipped=" << cd.skipped << "cooldownStage=" << cd.stage
+            << "cooldownRemainingMs=" << (remainingMs>0?remainingMs:0)
+            << "cooldownEnter2m=" << cd.entered[0] << "cooldownEnter5m=" << cd.entered[1]
+            << "cooldownEnter15m=" << cd.entered[2] << "cooldownEnter90m=" << cd.entered[3]
+            << "probeAttempts=" << cd.probeAttempts << "probeSuccess=" << cd.probeSuccess
+            << "probeFailure=" << cd.probeFailure << "probeCancelled=" << cd.probeCancelled;
     }
 }
 
@@ -258,16 +267,24 @@ void SwarmScraper::startScrape(const QString& infoHash)
             // stop() drains the pool promptly instead of firing every tracker.
             // The cancel predicate also aborts an announce already in progress
             // within ~one poll slice, so waitForDone() in stop() returns fast.
-            if (!stopping_.load()) {
-                {
-                    QMutexLocker lock(&trackerStatsMutex_);
-                    ++trackerStats_[tracker].attempted;
-                }
+            TrackerCooldown::Ticket ticket;
+            if (!stopping_.load() && trackerChecksEnabled_.load()) {
+                QMutexLocker lock(&trackerStatsMutex_);
+                ticket = trackerCooldown_[tracker].admit(TrackerCooldown::Clock::now());
+                if (ticket.allowed) ++trackerStats_[tracker].attempted;
+            }
+            if (ticket.allowed) {
                 const auto startedAt = std::chrono::steady_clock::now();
-                AnnounceResult one = announceOne(url, hashStd, timeout, [this] { return stopping_.load(); });
+                AnnounceResult one = announceOne(url, hashStd, timeout, [this] { return stopping_.load() || !trackerChecksEnabled_.load(); });
                 {
                     QMutexLocker lock(&trackerStatsMutex_);
                     auto& s = trackerStats_[tracker];
+                    using O = TrackerCooldown::Outcome;
+                    const bool neutral = one.error == QStringLiteral("cancelled") || one.error == QStringLiteral("socket")
+                        || one.error == QStringLiteral("Invalid hash") || one.error == QStringLiteral("bad udp url")
+                        || one.error == QStringLiteral("bad udp port");
+                    trackerCooldown_[tracker].complete(ticket, one.success ? O::Valid : neutral ? O::Neutral : O::Failure,
+                        TrackerCooldown::Clock::now());
                     s.latencyMs += static_cast<quint64>(std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now()-startedAt).count());
                     if (one.success) {
