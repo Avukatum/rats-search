@@ -6,7 +6,6 @@ echo.
 setlocal DisableDelayedExpansion
 set "SOURCE_DIR=@SOURCE_DIR@"
 set "DEST_DIR=@DEST_DIR@"
-set "APP_PID=@APP_PID@"
 echo Waiting for this installation to close...
 rem Query by exact executable path, never terminate a process by its name.
 rem Other profiles using these same binaries must also close before replacement.

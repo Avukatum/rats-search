@@ -528,7 +528,6 @@ bool UpdateService::createUpdateScript(const QString& updateDir)
     QHash<QString, QString> tokens;
     tokens.insert("@APP_EXE@", kWindowsAppExe);
     tokens.insert("@SEARCHD_EXE@", kWindowsSearchdExe);
-    tokens.insert("@APP_PID@", QString::number(QCoreApplication::applicationPid()));
     tokens.insert("@SOURCE_DIR@", winUpdateDir);
     tokens.insert("@DEST_DIR@", winAppDir);
     tokens.insert("@TEMP_DIR@", winTempDir);

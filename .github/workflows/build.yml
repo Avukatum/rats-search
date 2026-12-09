@@ -197,6 +197,9 @@ jobs:
           
           # Copy all files from bin directory
           Copy-Item "build/bin/*" -Destination $packageDir -Recurse -Force
+          $diagDir = Join-Path $packageDir "diagnostics"
+          New-Item -ItemType Directory -Force -Path $diagDir | Out-Null
+          Copy-Item "scripts/collect-v18-process.ps1","scripts/export-v18-diagnostics.ps1" -Destination $diagDir
           
           # App-local MSVC runtime, not a redistributable installer.
           if (-not $env:VCToolsRedistDir) { throw "VCToolsRedistDir is missing" }
@@ -270,7 +273,7 @@ jobs:
               Write-Host "Portable exit code: $exitCode"
               if ($null -eq $exitCode) { throw "Portable executable exit code is unavailable" }
               if ($exitCode -ne 0) { throw "Portable executable exited with code $exitCode" }
-              if ($versionOutput -notmatch 'Rats Search\s+\d+\.\d+\.\d+\.\d+') { throw "Portable executable did not print its version" }
+              if ($versionOutput -notmatch 'Rats Search\s+2\.3\.7\.18(?:\s|$)') { throw "Portable executable did not print v18" }
             } finally {
               $proc.Dispose()
             }
