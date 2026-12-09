@@ -209,6 +209,9 @@ QWidget* SettingsDialog::createGeneralTab()
     QFormLayout* searchLayout = new QFormLayout(searchGroup);
     searchLayout->setSpacing(10);
 
+    safeSearchCheck_ = new QCheckBox(tr("Without 18+ content"));
+    safeSearchCheck_->setToolTip(tr("Safe search: hide adult content"));
+    searchLayout->addRow(safeSearchCheck_);
     searchTransliterationCheck_ = new QCheckBox(tr("Also search by transliteration"));
     searchLayout->addRow(searchTransliterationCheck_);
 
@@ -720,6 +723,7 @@ void SettingsDialog::loadSettings()
     closeToTrayCheck_->setChecked(config_->trayOnClose());
     confirmExitCheck_->setChecked(config_->confirmExit());
     checkUpdatesCheck_->setChecked(config_->checkUpdatesOnStartup());
+    safeSearchCheck_->setChecked(config_->safeSearch());
     searchTransliterationCheck_->setChecked(config_->searchTransliterationEnabled());
     searchHistoryCheck_->setChecked(config_->searchHistoryEnabled());
     updateSearchHistoryButton();
@@ -817,6 +821,7 @@ void SettingsDialog::saveSettings()
     config_->setTrayOnClose(closeToTrayCheck_->isChecked());
     config_->setConfirmExit(confirmExitCheck_->isChecked());
     config_->setCheckUpdatesOnStartup(checkUpdatesCheck_->isChecked());
+    config_->setSafeSearch(safeSearchCheck_->isChecked());
     config_->setSearchTransliterationEnabled(searchTransliterationCheck_->isChecked());
     config_->setSearchHistoryEnabled(searchHistoryCheck_->isChecked());
 

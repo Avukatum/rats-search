@@ -147,6 +147,7 @@ MainWindow::MainWindow(rats::app::Application* app, QWidget* parent)
     // Hand the running application to every tab/panel, then wire the signals.
     wireWidgets();
     connectSignals();
+    updateFeedTabVisibility();
     updateRefreshButton();
     QTimer::singleShot(0, this, &MainWindow::updateRefreshButtonSize);
     AutoStartManager::migrateLegacyEntry();
@@ -258,12 +259,6 @@ void MainWindow::setupUi()
     typeComboBox->setMinimumHeight(44);
     typeComboBox->setToolTip(tr("Filter results by content type"));
 
-    safeSearchCheckBox = new QCheckBox(tr("Safe"), this);
-    safeSearchCheckBox->setToolTip(tr("Safe search: hide adult content"));
-    safeSearchCheckBox->setCursor(Qt::PointingHandCursor);
-    if (app_ && app_->config())
-        safeSearchCheckBox->setChecked(app_->config()->safeSearch());
-
     sortComboBox = new QComboBox(this);
     sortComboBox->addItem(tr("Sort: Seeders ↓"), "seeders_desc");
     sortComboBox->addItem(tr("Sort: Seeders ↑"), "seeders_asc");
@@ -284,7 +279,6 @@ void MainWindow::setupUi()
     searchLayout->addWidget(searchLineEdit, 1);
     searchLayout->addWidget(typeComboBox);
     searchLayout->addWidget(filtersButton);
-    searchLayout->addWidget(safeSearchCheckBox);
     searchLayout->addWidget(sortComboBox);
     searchLayout->addWidget(searchButton);
 
@@ -366,10 +360,10 @@ void MainWindow::setupUi()
     auto* nextTab = new QShortcut(QKeySequence(QKeySequence::NextChild), this);
     auto* previousTab = new QShortcut(QKeySequence(QKeySequence::PreviousChild), this);
     connect(nextTab, &QShortcut::activated, this, [this]() {
-        mainTabBar_->setCurrentIndex((mainTabBar_->currentIndex() + 1) % mainTabBar_->count());
+        selectAdjacentTab(1);
     });
     connect(previousTab, &QShortcut::activated, this, [this]() {
-        mainTabBar_->setCurrentIndex((mainTabBar_->currentIndex() + mainTabBar_->count() - 1) % mainTabBar_->count());
+        selectAdjacentTab(-1);
     });
 
     // Match the visible neighboring tab; keep the action geometry stable.
@@ -604,6 +598,31 @@ void MainWindow::wireWidgets()
         filesWidget->setApplication(app_);
 }
 
+void MainWindow::updateFeedTabVisibility()
+{
+    const int feedIndex = tabWidget->indexOf(feedWidget);
+    if (feedIndex < 0) return;
+    const bool visible = !app_->config() || app_->config()->peerFeedEnabled();
+    if (!visible && mainTabBar_->currentIndex() == feedIndex)
+        mainTabBar_->setCurrentIndex(0);
+    mainTabBar_->setTabVisible(feedIndex, visible);
+    QTimer::singleShot(0, this, &MainWindow::updateRefreshButtonSize);
+}
+
+void MainWindow::selectAdjacentTab(int step)
+{
+    const int count = mainTabBar_->count();
+    if (!count) return;
+    const int current = mainTabBar_->currentIndex();
+    for (int i = 1; i <= count; ++i) {
+        const int next = (current + step * i + count * 2) % count;
+        if (mainTabBar_->isTabVisible(next) && mainTabBar_->isTabEnabled(next)) {
+            mainTabBar_->setCurrentIndex(next);
+            return;
+        }
+    }
+}
+
 void MainWindow::connectSignals()
 {
     connectSearchSignals();
@@ -621,6 +640,10 @@ void MainWindow::connectSignals()
                 qInfo() << "Interface font changed to" << config->uiFontFamily() << config->uiFontScale() << "%";
                 applyTheme(config->darkMode());
             }
+            if (keys.contains(QStringLiteral("peerFeed"))) updateFeedTabVisibility();
+            if ((keys.contains(QStringLiteral("safeSearch")) || keys.contains(QStringLiteral("searchTransliteration")))
+                && !currentSearchQuery_.isEmpty())
+                performSearch(currentSearchQuery_);
         });
     }
 }
@@ -664,12 +687,6 @@ void MainWindow::connectSearchSignals()
         if (currentSearchFilters() == filtersOnOpen_ || currentSearchQuery_.isEmpty())
             return;
         performSearch(currentSearchQuery_);
-    });
-    connect(safeSearchCheckBox, &QCheckBox::toggled, this, [this](bool checked) {
-        if (app_ && app_->config())
-            app_->config()->setSafeSearch(checked);
-        if (!currentSearchQuery_.isEmpty())
-            performSearch(currentSearchQuery_);
     });
 
     connect(resultsTableView->selectionModel(), &QItemSelectionModel::currentRowChanged, this,
@@ -794,6 +811,10 @@ void MainWindow::connectServiceSignals()
     if (app_->trackers()) {
         connect(app_->trackers(), &rats::service::TrackerService::countsUpdated,
             searchResultModel, &SearchResultModel::updateCounts);
+        connect(app_->trackers(), &rats::service::TrackerService::refreshStateChanged,
+            searchResultModel, &SearchResultModel::setRefreshing);
+        for (const auto& hash : app_->trackers()->activeChecks())
+            searchResultModel->setRefreshing(hash, true);
     }
 
     // Crawler status text.
@@ -931,6 +952,45 @@ void MainWindow::connectServiceSignals()
     }
 }
 
+void MainWindow::addPeerSearchResults(const QJsonArray& torrents, bool fileMatch)
+{
+    QVector<SearchHit> hits;
+    QSet<QString> unique;
+    QStringList hashes;
+    for (const auto& value : torrents) {
+        auto hit = codec::searchHitFromJson(value.toObject());
+        if (!hit.torrent.isValid()) continue;
+        if (fileMatch) hit.fromFileMatch = true;
+        const QString key = hit.torrent.hash.toLower();
+        if (!unique.contains(key)) {
+            unique.insert(key);
+            hashes.append(key);
+        }
+        hits.append(std::move(hit));
+    }
+    // A matching local row need not have appeared in the limited local search.
+    // Batch the identity check rather than issuing one SQL query per peer hit.
+    QHash<QString, Torrent> stored;
+    if (app_->torrents()) {
+        for (qsizetype offset = 0; offset < hashes.size(); offset += 200) {
+            const auto batch = app_->torrents()->getMany(hashes.mid(offset, 200));
+            for (auto it = batch.cbegin(); it != batch.cend(); ++it)
+                stored.insert(it.key().toLower(), it.value());
+        }
+    }
+    for (auto& hit : hits) {
+        const auto it = stored.constFind(hit.torrent.hash.toLower());
+        if (it != stored.cend()) {
+            hit.torrent = it.value();
+            hit.remote = false;
+            hit.sourcePeerId.clear();
+        }
+        if (app_->trackers()) app_->trackers()->applyRecentCounts(hit.torrent);
+        if (fileMatch) searchResultModel->addFileResult(hit);
+        else searchResultModel->addResult(hit);
+    }
+}
+
 void MainWindow::connectPeerSignals()
 {
     if (!app_->peerApi())
@@ -942,13 +1002,7 @@ void MainWindow::connectPeerSignals()
         [this](const QString& query, const QJsonArray& torrents) {
             if (currentSearchQuery_.isEmpty() || (!query.isEmpty() && !currentSearchVariants_.contains(query, Qt::CaseInsensitive)))
                 return;
-            for (const QJsonValue& val : torrents) {
-                SearchHit hit = codec::searchHitFromJson(val.toObject());
-                if (hit.torrent.isValid()) {
-                    if (app_->trackers()) app_->trackers()->applyRecentCounts(hit.torrent);
-                    searchResultModel->addResult(hit);
-                }
-            }
+            addPeerSearchResults(torrents, false);
         });
 
     // Remote file-search hits.
@@ -956,14 +1010,7 @@ void MainWindow::connectPeerSignals()
         [this](const QString& query, const QJsonArray& torrents) {
             if (currentSearchQuery_.isEmpty() || (!query.isEmpty() && !currentSearchVariants_.contains(query, Qt::CaseInsensitive)))
                 return;
-            for (const QJsonValue& val : torrents) {
-                SearchHit hit = codec::searchHitFromJson(val.toObject());
-                hit.fromFileMatch = true;
-                if (hit.torrent.isValid()) {
-                    if (app_->trackers()) app_->trackers()->applyRecentCounts(hit.torrent);
-                    searchResultModel->addFileResult(hit);
-                }
-            }
+            addPeerSearchResults(torrents, true);
         });
 
     // A single-torrent reply from a peer: populate the bottom files panel if it
@@ -1184,7 +1231,7 @@ void MainWindow::performSearch(const QString& query)
     req.limit = 50;
     req.sort = sort;
     req.descending = sortData.endsWith("desc");
-    req.safeSearch = safeSearchCheckBox->isChecked();
+    req.safeSearch = app_->config() && app_->config()->safeSearch();
     req.contentType = typeComboBox->currentData().toString();
 
     const SearchFilters filters = currentSearchFilters();

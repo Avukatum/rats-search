@@ -12,6 +12,7 @@ private slots:
     void sortsAllColumnsAndLiveCounts();
     void measuredZeroIsNotUnknown();
     void mergesTransliterationDuplicates();
+    void activeRefreshFollowsHash();
 };
 
 static SearchHit remoteHit()
@@ -132,6 +133,21 @@ void TestSearchResultModel::mergesTransliterationDuplicates()
     model.addFileResult(second);
     QCOMPARE(model.rowCount(), 1);
     QCOMPARE(model.getHit(0).matchingPaths.size(), 2);
+}
+
+void TestSearchResultModel::activeRefreshFollowsHash()
+{
+    SearchResultModel model;
+    auto hit = remoteHit();
+    model.setRefreshing(hit.torrent.hash.toUpper(), true);
+    model.addResult(hit);
+    QVERIFY(model.data(model.index(0, 0), SearchResultModel::RefreshingRole).toBool());
+    QVERIFY(model.data(model.index(0, 0), Qt::ToolTipRole).toString().contains("Refreshing data"));
+    model.clearResults();
+    model.addResult(hit);
+    QVERIFY(model.data(model.index(0, 0), SearchResultModel::RefreshingRole).toBool());
+    model.setRefreshing(hit.torrent.hash, false);
+    QVERIFY(!model.data(model.index(0, 0), SearchResultModel::RefreshingRole).toBool());
 }
 
 QTEST_GUILESS_MAIN(TestSearchResultModel)

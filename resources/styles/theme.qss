@@ -819,7 +819,7 @@ QPushButton#refreshDataButton[refreshPhase="running"] {
 QPushButton#refreshDataButton[refreshPhase="running"]:hover:enabled { background-color: @dangerHover; color: #111827; }
 QPushButton#refreshDataButton[refreshPhase="running"]:pressed:enabled { background-color: @dangerActive; color: white; }
 QPushButton#refreshDataButton:disabled {
-    background-color: #808080;
+    background-color: #B8B8B8;
     color: #171717;
 }
 QPushButton#refreshDataButton[refreshPhase="stopping"]:disabled {

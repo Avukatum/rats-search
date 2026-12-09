@@ -70,6 +70,10 @@ void TorrentTableWidget::setApplication(rats::app::Application* app)
     if (app_ && app_->trackers()) {
         connect(app_->trackers(), &rats::service::TrackerService::countsUpdated,
             model_, &SearchResultModel::updateCounts, Qt::UniqueConnection);
+        connect(app_->trackers(), &rats::service::TrackerService::refreshStateChanged,
+            model_, &SearchResultModel::setRefreshing, Qt::UniqueConnection);
+        for (const auto& hash : app_->trackers()->activeChecks())
+            model_->setRefreshing(hash, true);
     }
     if (app_ && app_->torrents()) {
         connect(app_->torrents(), &rats::data::TorrentRepository::torrentUpdated, this,

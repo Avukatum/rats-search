@@ -4,6 +4,7 @@
 #include "domain/torrent.h"
 #include <QAbstractTableModel>
 #include <QVector>
+#include <QSet>
 
 /**
  * @brief SearchResultModel - Table model for displaying search results
@@ -21,7 +22,8 @@ public:
     enum DataRole {
         ContentTypeRole = Qt::UserRole + 1, // domain::ContentType id
         MatchingPathsRole = Qt::UserRole + 2, // QStringList of highlighted file paths
-        RemoteRole = Qt::UserRole + 3 // true if the hit came from a peer, not the local index
+        RemoteRole = Qt::UserRole + 3, // true if absent from the local index
+        RefreshingRole = Qt::UserRole + 4
     };
 
     explicit SearchResultModel(QObject* parent = nullptr);
@@ -41,6 +43,7 @@ public:
     bool containsHash(const QString& hash) const;
     void updateCounts(const QString& hash, int seeders, int leechers, int completed);
     void setLocalTorrent(const rats::domain::Torrent& torrent);
+    void setRefreshing(const QString& hash, bool active);
 
     // File search results methods
     void addFileResult(const rats::domain::SearchHit& result);
@@ -58,6 +61,7 @@ private:
     void applyCurrentSort();
 
     QVector<rats::domain::SearchHit> results_;
+    QSet<QString> refreshing_;
     int sortColumn_ = -1;
     Qt::SortOrder sortOrder_ = Qt::DescendingOrder;
 };

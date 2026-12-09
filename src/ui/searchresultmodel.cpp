@@ -76,6 +76,8 @@ QVariant SearchResultModel::data(const QModelIndex& index, int role) const
                 + (hit.sourcePeerId.isEmpty() ? tr("Not indexed locally — found on a remote peer")
                                               : tr("Not indexed locally — from peer %1").arg(hit.sourcePeerId.left(8)));
         }
+        if (refreshing_.contains(torrent.hash.toLower()))
+            tip += QLatin1Char('\n') + tr("Refreshing data...");
         return tip;
     }
     // Custom roles for delegate
@@ -87,6 +89,8 @@ QVariant SearchResultModel::data(const QModelIndex& index, int role) const
         return hit.matchingPaths;
     } else if (role == RemoteRole) {
         return hit.remote;
+    } else if (role == RefreshingRole) {
+        return refreshing_.contains(torrent.hash.toLower());
     }
 
     return QVariant();
@@ -112,6 +116,17 @@ QVariant SearchResultModel::headerData(int section, Qt::Orientation orientation,
     default:
         return QVariant();
     }
+}
+
+void SearchResultModel::setRefreshing(const QString& hash, bool active)
+{
+    const QString key = hash.toLower();
+    if (refreshing_.contains(key) == active) return;
+    if (active) refreshing_.insert(key);
+    else refreshing_.remove(key);
+    for (int i = 0; i < results_.size(); ++i)
+        if (results_[i].torrent.hash.compare(key, Qt::CaseInsensitive) == 0)
+            emit dataChanged(index(i, 0), index(i, ColumnCount - 1), {RefreshingRole, Qt::ToolTipRole});
 }
 
 void SearchResultModel::setResults(const QVector<SearchHit>& results)

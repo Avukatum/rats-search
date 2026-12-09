@@ -124,6 +124,18 @@ void TorrentItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
             nameRect.setLeft(iconLeft + iconWidth + 2);
         }
 
+        // Only actual in-flight work is marked; no animation or row-height changes.
+        if (index.data(SearchResultModel::RefreshingRole).toBool()) {
+            const int width = qRound(theme.scaled(17));
+            QFont iconFont = option.font;
+            iconFont.setPointSizeF(theme.scaled(12));
+            painter->setFont(iconFont);
+            painter->setPen(option.state & QStyle::State_Selected ? selectedTextColor : textColor);
+            painter->drawText(QRect(nameRect.left(), nameRect.top(), width, nameRect.height()),
+                Qt::AlignVCenter | Qt::AlignHCenter, QStringLiteral("↻"));
+            nameRect.setLeft(nameRect.left() + width + 2);
+        }
+
         // Draw name - use selected text color if selected
         painter->setPen(option.state & QStyle::State_Selected ? selectedTextColor : textColor);
         QFont font = option.font;

@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QStringList>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QLabel>
 #include <QMainWindow>
 #include <QSplitter>
@@ -124,11 +125,14 @@ private:
     void setupStatusBar();
     void wireWidgets(); // hand app_ to every tab/panel
     void connectSignals();
+    void updateFeedTabVisibility();
+    void selectAdjacentTab(int step);
     void connectSearchSignals();
     void connectTabSignals();
     void connectDetailsSignals();
     void connectServiceSignals(); // transport / repository / indexing / peers
     void connectPeerSignals(); // remote P2P results streamed into the UI
+    void addPeerSearchResults(const QJsonArray& torrents, bool fileMatch);
     void performSearch(const QString& query);
     void applySearchSort();
 
@@ -221,7 +225,6 @@ private:
     QPushButton* searchButton = nullptr;
     QComboBox* sortComboBox = nullptr;
     QComboBox* typeComboBox = nullptr;
-    QCheckBox* safeSearchCheckBox = nullptr;
     // Search-bar "Filters" drop-down: size and file-count ranges.
     QToolButton* filtersButton = nullptr;
     QMenu* filtersMenu = nullptr;

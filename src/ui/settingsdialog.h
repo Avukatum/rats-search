@@ -87,6 +87,7 @@ private:
     QComboBox* fontFamilyCombo_;
     QSpinBox* fontScaleSpin_;
     QCheckBox* checkUpdatesCheck_;
+    QCheckBox* safeSearchCheck_;
     QCheckBox* searchTransliterationCheck_;
     QCheckBox* searchHistoryCheck_;
     QPushButton* clearSearchHistoryButton_;
