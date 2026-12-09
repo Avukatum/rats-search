@@ -32,3 +32,9 @@ If images are not available, you can:
 
 The application will work without these images, but icons may not display.
 
+## Current v17 icon roles
+
+- `window-icon.png` (300 × 300 RGBA): the title bar and system tray, automatically scaled by Qt; original 300 × 220 artwork centered on a transparent square without distortion.
+- `icon.png` (512 × 512 RGBA): square application artwork, also used in the migration splash.
+- `../icon.ico`: Windows executable icon, containing 16, 24, 32, 48, 64, 72, 96, 128 and 256 px representations of the square artwork. The Windows resource script already references this file.
+- The horizontal logo and legacy icon copies are unchanged. The macOS ICNS is unchanged.
