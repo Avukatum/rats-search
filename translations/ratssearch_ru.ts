@@ -1478,6 +1478,26 @@ Do you want to install the update now?</source>
         <source>I Accept</source>
         <translation>Принимаю</translation>
     </message>
+    <message>
+        <source>Invalid or unsupported infohash</source>
+        <translation>Недопустимый или неподдерживаемый infohash</translation>
+    </message>
+    <message>
+        <source>BitTorrent network unavailable</source>
+        <translation>Сеть BitTorrent недоступна</translation>
+    </message>
+    <message>
+        <source>Looking up torrent metadata...</source>
+        <translation>Поиск метаданных торрента...</translation>
+    </message>
+    <message>
+        <source>Found torrent via DHT</source>
+        <translation>Торрент найден через DHT</translation>
+    </message>
+    <message>
+        <source>Found torrent in local index</source>
+        <translation>Торрент найден в локальном индексе</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -2588,6 +2608,33 @@ Do you want to install the update now?</source>
         <location filename="../src/services/update_service.cpp" line="669"/>
         <source>Updates not supported on this platform</source>
         <translation>Обновления не поддерживаются на этой платформе</translation>
+    </message>
+</context>
+<context>
+    <name>rats::rest::ApiRouter</name>
+    <message>
+        <source>Invalid or unsupported infohash</source>
+        <translation>Недопустимый или неподдерживаемый infohash</translation>
+    </message>
+    <message>
+        <source>BitTorrent network unavailable</source>
+        <translation>Сеть BitTorrent недоступна</translation>
+    </message>
+    <message>
+        <source>Torrent hidden by search filters</source>
+        <translation>Торрент скрыт фильтрами поиска</translation>
+    </message>
+    <message>
+        <source>Another metadata lookup is running</source>
+        <translation>Уже выполняется поиск метаданных</translation>
+    </message>
+    <message>
+        <source>Torrent not in local index; search again to fetch metadata</source>
+        <translation>Торрент отсутствует в локальном индексе; повторите поиск для получения метаданных</translation>
+    </message>
+    <message>
+        <source>Metadata lookup failed</source>
+        <translation>Не удалось получить метаданные</translation>
     </message>
 </context>
 </TS>

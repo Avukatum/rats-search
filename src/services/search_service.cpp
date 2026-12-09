@@ -18,8 +18,7 @@ QString SearchService::extractInfoHash(const QString& query)
 data::TorrentRepository::SearchQuery SearchService::toRepositoryQuery(const Request& r)
 {
     data::TorrentRepository::SearchQuery q;
-    const auto exact = extractInfoHash(r.query);
-    q.text = exact.isEmpty() ? r.query : exact;
+    q.text = r.query;
     q.offset = r.offset;
     q.limit = r.limit;
     q.sort = r.sort;
@@ -36,7 +35,10 @@ data::TorrentRepository::SearchQuery SearchService::toRepositoryQuery(const Requ
 
 QVector<domain::SearchHit> SearchService::searchTorrents(const Request& request)
 {
-    return repository_->searchTorrents(toRepositoryQuery(request));
+    auto q = toRepositoryQuery(request);
+    const auto exact = extractInfoHash(request.query);
+    if (!exact.isEmpty()) q.text = exact;
+    return repository_->searchTorrents(q);
 }
 
 QVector<domain::SearchHit> SearchService::searchFiles(const Request& request)
