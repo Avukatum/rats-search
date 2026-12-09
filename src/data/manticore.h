@@ -128,7 +128,14 @@ private:
 
     // Platform-specific searchd teardown, shared by stop() and the binlog
     // recovery restart. Leaves the process signals connected.
-    void shutdownProcess();
+    bool shutdownProcess();
+#ifdef Q_OS_WIN
+    bool captureOwnedDaemon();
+    void releaseDaemonHandle();
+    quint64 launchFileTime_ = 0;
+    qint64 ownedDaemonPid_ = 0;
+    void* ownedDaemonHandle_ = nullptr;
+#endif
 
     // True if the searchd run that just failed blamed the binlog — either on
     // its stdout/stderr (Unix) or in the part of searchd.log written since we

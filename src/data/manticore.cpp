@@ -96,6 +96,33 @@ bool isProcessRunning(qint64 pid)
 #endif
 }
 
+#ifdef Q_OS_WIN
+quint64 fileTimeValue(const FILETIME& time)
+{
+    return (quint64(time.dwHighDateTime) << 32) | time.dwLowDateTime;
+}
+
+qint64 readDaemonPid(const QString& path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return 0;
+    bool ok = false;
+    const auto pid = file.read(64).trimmed().toLongLong(&ok);
+    return ok && pid > 0 && pid <= 0xffffffffLL ? pid : 0;
+}
+
+bool sameExecutable(HANDLE process, const QString& expected)
+{
+    wchar_t buffer[32768];
+    DWORD size = DWORD(sizeof(buffer) / sizeof(buffer[0]));
+    if (!QueryFullProcessImageNameW(process, 0, buffer, &size)) return false;
+    const auto actualPath = QFileInfo(QString::fromWCharArray(buffer, int(size))).canonicalFilePath();
+    const auto expectedPath = QFileInfo(expected).canonicalFilePath();
+    return !actualPath.isEmpty() && !expectedPath.isEmpty()
+        && actualPath.compare(expectedPath, Qt::CaseInsensitive) == 0;
+}
+#endif
+
 } // namespace
 
 Manticore::Manticore(const QString& dataDirectory, QObject* parent)
@@ -138,6 +165,9 @@ Manticore::~Manticore()
 
     // Stop if not already stopped (stop() has its own guard)
     stop();
+#ifdef Q_OS_WIN
+    releaseDaemonHandle();
+#endif
 
     // Remove database connection for current thread
     QString threadConnName
@@ -257,7 +287,32 @@ bool Manticore::launchSearchdProcess()
     args << "--config" << configPath_;
 
 #ifdef Q_OS_WIN
-    // On Windows, searchd runs as a daemon (forks itself and the parent exits).
+    // Do not launch over an unidentified live PID from this data directory.
+    const auto oldPid = readDaemonPid(pidFilePath_);
+    if (QFile::exists(pidFilePath_) && !oldPid) {
+        fail("Cannot verify stale Manticore PID file");
+        return false;
+    }
+    if (oldPid) {
+        HANDLE old = OpenProcess(SYNCHRONIZE, FALSE, DWORD(oldPid));
+        if (old) {
+            const bool exited = WaitForSingleObject(old, 0) == WAIT_OBJECT_0;
+            CloseHandle(old);
+            if (!exited) {
+                fail("Existing Manticore PID is still active; refusing to replace it");
+                return false;
+            }
+        } else if (GetLastError() != ERROR_INVALID_PARAMETER) {
+            fail("Cannot verify existing Manticore PID");
+            return false;
+        }
+    }
+    releaseDaemonHandle();
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    launchFileTime_ = fileTimeValue(now);
+    // Keep the existing daemon mode. Verify and hold its actual process handle
+    // using the PID file for this specific data directory.
     isWindowsDaemonMode_ = true;
 #else
     // On Linux/macOS, use --nodetach to keep the process in the foreground.
@@ -340,9 +395,7 @@ bool Manticore::start()
         binlogResetDone_ = true;
         qWarning() << "Manticore failed to replay its binlog (corrupted); resetting it and retrying startup";
 
-        shutdownProcess();
-
-        if (resetBinlog()) {
+        if (shutdownProcess() && resetBinlog()) {
             qint64 retryStart = startupTimer.elapsed();
             if (launchSearchdProcess()) {
                 ready = waitForReady(readyTimeoutMs);
@@ -380,46 +433,73 @@ void Manticore::stop()
     disconnect(process_.get(), QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
         &Manticore::onProcessFinished);
 
-    shutdownProcess();
-
-    setStatus(Status::Stopped);
+    setStatus(shutdownProcess() ? Status::Stopped : Status::Error);
 }
 
-void Manticore::shutdownProcess()
+#ifdef Q_OS_WIN
+void Manticore::releaseDaemonHandle()
+{
+    if (ownedDaemonHandle_) CloseHandle(static_cast<HANDLE>(ownedDaemonHandle_));
+    ownedDaemonHandle_ = nullptr;
+    ownedDaemonPid_ = 0;
+}
+
+bool Manticore::captureOwnedDaemon()
+{
+    if (!launchFileTime_ || isExternalInstance_) return false;
+    const auto pid = readDaemonPid(pidFilePath_);
+    if (ownedDaemonHandle_)
+        return pid == ownedDaemonPid_ && WaitForSingleObject(static_cast<HANDLE>(ownedDaemonHandle_), 0) == WAIT_TIMEOUT;
+    if (!pid) return false;
+    HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, DWORD(pid));
+    if (!handle) return false;
+    FILETIME created, exited, kernel, user;
+    if (WaitForSingleObject(handle, 0) != WAIT_TIMEOUT || !sameExecutable(handle, searchdPath_)
+        || !GetProcessTimes(handle, &created, &exited, &kernel, &user)
+        || fileTimeValue(created) < launchFileTime_) {
+        CloseHandle(handle);
+        return false;
+    }
+    ownedDaemonHandle_ = handle;
+    ownedDaemonPid_ = pid;
+    qInfo() << "Manticore owned daemon verified, pid:" << pid;
+    return true;
+}
+#endif
+
+bool Manticore::shutdownProcess()
 {
 #ifdef Q_OS_WIN
-    // On Windows, searchd runs as a daemon, so we need to use the stopwait
-    // command regardless of QProcess state.
-    if (!searchdPath_.isEmpty() && QFile::exists(configPath_)) {
+    // Never use image-name termination. Keep the verified process handle open
+    // until the graceful stop completes, so its PID cannot be reused.
+    bool stopped = ownedDaemonHandle_
+        && WaitForSingleObject(static_cast<HANDLE>(ownedDaemonHandle_), 0) == WAIT_OBJECT_0;
+    if (!stopped && captureOwnedDaemon() && QFile::exists(configPath_)) {
         QProcess stopProcess;
-        QStringList args;
-        args << "--config" << configPath_ << "--stopwait";
-        qInfo() << "Executing stopwait:" << searchdPath_ << args;
+        const QStringList args { "--config", configPath_, "--stopwait" };
+        qInfo() << "Executing verified stopwait:" << searchdPath_ << "pid:" << ownedDaemonPid_;
         stopProcess.start(searchdPath_, args);
         if (!stopProcess.waitForFinished(kStopWaitTimeoutMs)) {
-            qWarning() << "stopwait command timed out";
+            qWarning() << "stopwait command timed out or failed to start";
         } else {
             qInfo() << "stopwait finished with code" << stopProcess.exitCode();
         }
+        stopped = WaitForSingleObject(static_cast<HANDLE>(ownedDaemonHandle_), kWindowsProcessCleanupTimeoutMs)
+            == WAIT_OBJECT_0;
     }
-
-    // Clean up the original QProcess object to prevent a "destroyed while
-    // running" warning. In Windows daemon mode, the parent process has already
-    // exited, but QProcess may not have properly detected this. We need to ensure
-    // it's in the NotRunning state.
-    if (process_) {
-        if (process_->state() != QProcess::NotRunning) {
-            // Try to wait for the process to finish (should be instant since the
-            // parent already exited).
-            if (!process_->waitForFinished(kWindowsProcessCleanupTimeoutMs)) {
-                // Force cleanup if needed.
-                process_->kill();
-                process_->waitForFinished(kWindowsProcessCleanupTimeoutMs);
-            }
-        }
+    if (!stopped)
+        qWarning() << "Manticore shutdown not confirmed; refusing forced termination or binlog reset";
+    // Only the original QProcess is ours by construction. Do not kill it while
+    // a daemon's shutdown remains unverified.
+    if (process_ && process_->state() != QProcess::NotRunning)
+        process_->waitForFinished(kWindowsProcessCleanupTimeoutMs);
+    if (stopped) {
+        releaseDaemonHandle();
+        launchFileTime_ = 0;
     }
+    return stopped;
 #else
-    // On Unix, the process runs in the foreground with --nodetach.
+    // Preserve the existing foreground-process teardown on Unix.
     if (process_ && process_->state() != QProcess::NotRunning) {
         process_->terminate();
         if (!process_->waitForFinished(kUnixTerminateTimeoutMs)) {
@@ -428,6 +508,7 @@ void Manticore::shutdownProcess()
             process_->waitForFinished(kUnixKillTimeoutMs);
         }
     }
+    return !process_ || process_->state() == QProcess::NotRunning;
 #endif
 }
 
@@ -510,6 +591,12 @@ bool Manticore::waitForReady(int timeoutMs)
         bool pidExists = QFile::exists(pidFilePath_);
 
         if (pidExists && testConnection()) {
+#ifdef Q_OS_WIN
+            if (!captureOwnedDaemon()) {
+                fail("Manticore responded but ownership of daemon could not be verified");
+                return false;
+            }
+#endif
             setStatus(Status::Running);
             qInfo() << "Manticore is ready on port" << port_ << "(took" << timer.elapsed() << "ms)";
 
@@ -876,7 +963,7 @@ QString Manticore::findSearchdPath()
 
     // Determine the platform-specific executable name, OS and architecture.
 #ifdef Q_OS_WIN
-    const QString execName = QStringLiteral("searchd.exe");
+    const QString execName = QStringLiteral("krsearchd.exe");
     const QString platform = QStringLiteral("win");
 #elif defined(Q_OS_MACOS)
     const QString execName = QStringLiteral("searchd");
@@ -894,7 +981,12 @@ QString Manticore::findSearchdPath()
     const QString arch = QStringLiteral("ia32");
 #endif
 
+#ifdef Q_OS_WIN
+    // Source-tree imports retain the upstream filename for development only.
+    const QString importsRelPath = QString("imports/%1/%2/searchd.exe").arg(platform, arch);
+#else
     const QString importsRelPath = QString("imports/%1/%2/%3").arg(platform, arch, execName);
+#endif
 
     QStringList searchPaths;
 
@@ -917,8 +1009,10 @@ QString Manticore::findSearchdPath()
         searchPaths << prefix + importsRelPath;
     }
 
+#ifndef Q_OS_WIN
     // System paths.
     searchPaths << QStringLiteral("/usr/bin/searchd") << QStringLiteral("/usr/local/bin/searchd");
+#endif
 
     qInfo() << "Searching for searchd in:" << searchPaths;
 
@@ -930,6 +1024,7 @@ QString Manticore::findSearchdPath()
         }
     }
 
+#ifndef Q_OS_WIN
     // Try the PATH environment variable.
     QString found = QStandardPaths::findExecutable("searchd");
     if (!found.isEmpty()) {
@@ -937,6 +1032,7 @@ QString Manticore::findSearchdPath()
         return found;
     }
 
+#endif
     qWarning() << "searchd not found! Searched paths:" << searchPaths;
     return QString();
 }

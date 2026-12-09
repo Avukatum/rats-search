@@ -107,6 +107,11 @@ jobs:
           $testDir = "build/tests"
           $qtRoot = "$env:QT_ROOT_DIR"
 
+          # Exercise the renamed daemon in the integration tests, not just
+          # in the final ZIP. Replace libmysql below with the Qt driver copy.
+          Copy-Item "imports/win/x64/*" -Destination $testDir -Force -Recurse
+          Move-Item (Join-Path $testDir "searchd.exe") (Join-Path $testDir "krsearchd.exe") -Force
+
           # The QMYSQL plugin must load the libmysql.dll it was built against --
           # the one that came with the driver above, never the copy Manticore
           # ships in imports/ for its own tools. A DLL next to the executable
@@ -136,6 +141,7 @@ jobs:
           # below must run after this one to replace it with the driver's copy,
           # or the shipped app reads string columns as integers (see that step).
           Copy-Item "imports/win/x64/*" -Destination $binDir -Force -Recurse
+          Move-Item (Join-Path $binDir "searchd.exe") (Join-Path $binDir "krsearchd.exe") -Force
 
           Write-Host "Copied Manticore binaries:"
           Get-ChildItem $binDir | ForEach-Object { Write-Host $_.Name }
@@ -198,10 +204,11 @@ jobs:
           if (-not $crt) { throw "MSVC x64 CRT directory not found" }
           Copy-Item (Join-Path $crt.FullName "*.dll") -Destination $packageDir -Force
 
-          foreach ($file in @("KRSearch.exe", "searchd.exe", "libmysql.dll", "sqldrivers/qsqlmysql.dll", "platforms/qwindows.dll", "Qt6Core.dll", "vcruntime140.dll")) {
+          foreach ($file in @("KRSearch.exe", "krsearchd.exe", "libmysql.dll", "sqldrivers/qsqlmysql.dll", "platforms/qwindows.dll", "Qt6Core.dll", "vcruntime140.dll")) {
             if (-not (Test-Path (Join-Path $packageDir $file))) { throw "Missing package file: $file" }
           }
           if (Test-Path (Join-Path $packageDir "RatsSearch.exe")) { throw "Legacy executable in package" }
+          if (Test-Path (Join-Path $packageDir "searchd.exe")) { throw "Unrenamed Manticore executable in package" }
           Compress-Archive -Path $packageDir -DestinationPath $zipName -Force
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zipName).Path)
