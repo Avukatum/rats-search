@@ -279,7 +279,7 @@ void PeerApi::handleSearchResult(const QString& peerId, const QJsonObject& data)
     QJsonObject result = data;
     result["remote"] = true;
     result["peer"] = peerId;
-    emit remoteSearchResults(QString(), QJsonArray { result });
+    emit remoteSearchResults(data.value("query").toString(), QJsonArray { result });
 }
 
 void PeerApi::handleSearchFilesResult(const QString& peerId, const QJsonObject& data)

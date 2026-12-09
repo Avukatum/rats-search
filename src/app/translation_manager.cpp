@@ -60,7 +60,13 @@ bool TranslationManager::hasLanguage(const QString& code) const
 
 QString TranslationManager::systemLanguage()
 {
-    return QLocale::system().name().left(2);
+    // uiLanguages follows the OS interface language preference, rather than
+    // the numeric/date formatting locale. Pick the first supported language.
+    for (const QString& locale : QLocale::system().uiLanguages()) {
+        const QString code = locale.left(2).toLower();
+        if (instance().hasLanguage(code)) return code;
+    }
+    return QStringLiteral("en");
 }
 
 bool TranslationManager::setLanguage(const QString& code)

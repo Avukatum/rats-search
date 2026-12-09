@@ -938,8 +938,8 @@ void MainWindow::connectPeerSignals()
 
     // Remote torrent search hits stream into the search-results model.
     connect(peerApi, &rats::peer::PeerApi::remoteSearchResults, this,
-        [this](const QString& /*query*/, const QJsonArray& torrents) {
-            if (currentSearchQuery_.isEmpty())
+        [this](const QString& query, const QJsonArray& torrents) {
+            if (currentSearchQuery_.isEmpty() || (!query.isEmpty() && !currentSearchVariants_.contains(query, Qt::CaseInsensitive)))
                 return;
             for (const QJsonValue& val : torrents) {
                 SearchHit hit = codec::searchHitFromJson(val.toObject());
@@ -952,8 +952,8 @@ void MainWindow::connectPeerSignals()
 
     // Remote file-search hits.
     connect(peerApi, &rats::peer::PeerApi::remoteFileSearchResults, this,
-        [this](const QString& /*query*/, const QJsonArray& torrents) {
-            if (currentSearchQuery_.isEmpty())
+        [this](const QString& query, const QJsonArray& torrents) {
+            if (currentSearchQuery_.isEmpty() || (!query.isEmpty() && !currentSearchVariants_.contains(query, Qt::CaseInsensitive)))
                 return;
             for (const QJsonValue& val : torrents) {
                 SearchHit hit = codec::searchHitFromJson(val.toObject());
@@ -1179,6 +1179,7 @@ void MainWindow::performSearch(const QString& query)
     req.expandRussian = app_->config() && app_->config()->searchTransliterationEnabled()
         && SearchService::extractInfoHash(query).isEmpty();
     const auto expansion = rats::data::sql::expandSearch(query, req.expandRussian);
+    currentSearchVariants_ = expansion.peerQueries;
     req.limit = 50;
     req.sort = sort;
     req.descending = sortData.endsWith("desc");

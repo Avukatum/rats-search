@@ -209,6 +209,9 @@ QWidget* SettingsDialog::createGeneralTab()
     QFormLayout* searchLayout = new QFormLayout(searchGroup);
     searchLayout->setSpacing(10);
 
+    searchTransliterationCheck_ = new QCheckBox(tr("Also search by transliteration"));
+    searchLayout->addRow(searchTransliterationCheck_);
+
     searchHistoryCheck_ = new QCheckBox(tr("Remember search history"));
     searchHistoryCheck_->setToolTip(
         tr("Store recent search queries and offer them in the search field. Turning this off stops new queries from "
@@ -717,6 +720,7 @@ void SettingsDialog::loadSettings()
     closeToTrayCheck_->setChecked(config_->trayOnClose());
     confirmExitCheck_->setChecked(config_->confirmExit());
     checkUpdatesCheck_->setChecked(config_->checkUpdatesOnStartup());
+    searchTransliterationCheck_->setChecked(config_->searchTransliterationEnabled());
     searchHistoryCheck_->setChecked(config_->searchHistoryEnabled());
     updateSearchHistoryButton();
 
@@ -813,6 +817,7 @@ void SettingsDialog::saveSettings()
     config_->setTrayOnClose(closeToTrayCheck_->isChecked());
     config_->setConfirmExit(confirmExitCheck_->isChecked());
     config_->setCheckUpdatesOnStartup(checkUpdatesCheck_->isChecked());
+    config_->setSearchTransliterationEnabled(searchTransliterationCheck_->isChecked());
     config_->setSearchHistoryEnabled(searchHistoryCheck_->isChecked());
 
     // Autostart lives in the OS (registry / .desktop / launch agent), which is its

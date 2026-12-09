@@ -1,4 +1,5 @@
 #include "app/config_store.h"
+#include "app/translation_manager.h"
 
 #include "common/logging.h"
 #include "common/crawler_limits.h"
@@ -111,8 +112,8 @@ void ConfigStore::setDefaults()
         { "downloadPath", QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) },
 
         // UI
-        { "language", "ru" }, { "darkMode", false }, { "uiFontFamily", "" }, { "uiFontScale", kDefaultUiFontScale },
-        { "safeSearch", false }, { "searchHistory", true }, { "trayOnClose", false }, { "trayOnMinimize", true },
+        { "language", TranslationManager::systemLanguage() }, { "darkMode", false }, { "uiFontFamily", "" }, { "uiFontScale", kDefaultUiFontScale },
+        { "safeSearch", false }, { "searchTransliteration", true }, { "searchHistory", true }, { "trayOnClose", false }, { "trayOnMinimize", true },
         { "startMinimized", false }, { "confirmExit", true }, { "checkUpdatesOnStartup", false },
 
         // Legal
@@ -622,7 +623,8 @@ void ConfigStore::setDownloadPath(const QString& path)
 
 QString ConfigStore::language() const
 {
-    return config_["language"].toString("ru");
+    const QString code = config_["language"].toString();
+    return code.isEmpty() ? TranslationManager::systemLanguage() : code;
 }
 void ConfigStore::setLanguage(const QString& lang)
 {
@@ -663,6 +665,16 @@ bool ConfigStore::safeSearch() const
 void ConfigStore::setSafeSearch(bool enabled)
 {
     setValue("safeSearch", enabled);
+}
+
+bool ConfigStore::searchTransliterationEnabled() const
+{
+    return config_["searchTransliteration"].toBool(true);
+}
+
+void ConfigStore::setSearchTransliterationEnabled(bool enabled)
+{
+    setValue("searchTransliteration", enabled);
 }
 
 bool ConfigStore::searchHistoryEnabled() const

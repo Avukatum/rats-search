@@ -284,6 +284,7 @@ private:
 
     // State
     QString currentSearchQuery_;
+    QStringList currentSearchVariants_;
     qint64 cachedTorrentCount_ = 0; // Local torrent count (from statistics)
     qint64 cachedRemoteTorrentCount_ = 0; // Sum of torrents advertised by peers
     // Last torrent selected in each non-search tab, so switching tabs can

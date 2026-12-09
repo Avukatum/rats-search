@@ -46,6 +46,7 @@ private slots:
     void testEscapeMatch_plain();
     void testEscapeMatch_operators();
     void testEscapeMatch_keepsWildcard();
+    void testRussianExpansion();
 
     // substitute()
     void testSubstitute_noParams();
@@ -369,6 +370,27 @@ void TestQuery::testSelect_orderBy_acceptsIdentifier()
 {
     const QString sql = SelectQuery("torrents").orderBy("added", false).build();
     QCOMPARE(sql, QString("SELECT * FROM torrents ORDER BY added ASC"));
+}
+
+void TestQuery::testRussianExpansion()
+{
+    const auto simple = sql::expandSearch(QStringLiteral("Брат"), true);
+    QCOMPARE(simple.peerQueries, (QStringList{QStringLiteral("Брат"), QStringLiteral("brat")}));
+    const auto yo = sql::expandSearch(QStringLiteral("Чёрный лёд"), true);
+    QVERIFY(yo.peerQueries.contains(QStringLiteral("Черный лед")));
+    QVERIFY(yo.peerQueries.contains(QStringLiteral("chyornyy lyod")));
+    QVERIFY(yo.peerQueries.contains(QStringLiteral("chernyy led")));
+    QVERIFY(yo.matchExpression.contains(QStringLiteral(" | ")));
+    QVERIFY(yo.peerQueries.size() <= 6);
+    const auto mixed = sql::expandSearch(QStringLiteral("Брат 2 1080p*"), true);
+    QVERIFY(mixed.peerQueries.contains(QStringLiteral("brat 2 1080p*")));
+    const auto literal = sql::expandSearch(QStringLiteral("Брат | @name"), true);
+    QVERIFY(literal.matchExpression.contains(QStringLiteral("\\|")));
+    QVERIFY(literal.matchExpression.contains(QStringLiteral("\\@")));
+    QVERIFY(sql::expandSearch(QStringLiteral("Ubuntu"), true).matchExpression.isEmpty());
+    QVERIFY(sql::expandSearch(QStringLiteral("Брат"), false).matchExpression.isEmpty());
+    QVERIFY(sql::expandSearch(QStringLiteral("magnet:?dn=Брат"), true).matchExpression.isEmpty());
+    QVERIFY(sql::expandSearch(QString(512, QChar(0x0435)), true).peerQueries.size() <= 6);
 }
 
 QTEST_MAIN(TestQuery)

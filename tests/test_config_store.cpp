@@ -1,4 +1,5 @@
 #include "app/config_store.h"
+#include "app/translation_manager.h"
 #include "common/naming_regex.h"
 #include "common/crawler_limits.h"
 #include "common/crawler_diagnostics.h"
@@ -34,6 +35,7 @@ private slots:
     void saveThenLoad_roundTrips();
     void bep33_defaultsAndRoundTrips();
     void forkDefaultsAndExplicitSettings();
+    void transliterationRoundTrip();
     void independentImportAndInfoSettings();
     void bep51AndRatsOverlayRoundTrip();
     void independentDiscoveryRoundTrip();
@@ -143,6 +145,7 @@ void TestConfigStore::disablingReplicationServer_disablesReplication()
 
 void TestConfigStore::languageAndDarkMode_haveDedicatedSignals()
 {
+    config_->setLanguage("ru");
     QSignalSpy languageSpy(config_, &ConfigStore::languageChanged);
     QSignalSpy darkModeSpy(config_, &ConfigStore::darkModeChanged);
 
@@ -216,7 +219,7 @@ void TestConfigStore::bep33_defaultsAndRoundTrips()
 
 void TestConfigStore::forkDefaultsAndExplicitSettings()
 {
-    QCOMPARE(config_->language(), QStringLiteral("ru"));
+    QCOMPARE(config_->language(), rats::app::TranslationManager::systemLanguage());
     QVERIFY(!config_->checkUpdatesOnStartup());
     config_->setLanguage("en");
     config_->setCheckUpdatesOnStartup(true);
@@ -225,6 +228,18 @@ void TestConfigStore::forkDefaultsAndExplicitSettings()
     QVERIFY(reloaded.load());
     QCOMPARE(reloaded.language(), QStringLiteral("en"));
     QVERIFY(reloaded.checkUpdatesOnStartup());
+}
+
+void TestConfigStore::transliterationRoundTrip()
+{
+    QVERIFY(config_->searchTransliterationEnabled());
+    config_->setSearchTransliterationEnabled(false);
+    QVERIFY(config_->save());
+    ConfigStore reloaded(path_);
+    QVERIFY(reloaded.load());
+    QVERIFY(!reloaded.searchTransliterationEnabled());
+    reloaded.setSearchTransliterationEnabled(true);
+    QVERIFY(reloaded.searchTransliterationEnabled());
 }
 
 void TestConfigStore::independentImportAndInfoSettings()
