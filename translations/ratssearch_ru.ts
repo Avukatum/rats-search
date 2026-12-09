@@ -1534,6 +1534,7 @@ Do you want to install the update now?</source>
         <source>Date</source>
         <translation>Дата</translation>
     </message>
+    <message><source>Refreshing data...</source><translation>Обновление данных…</translation></message>
 </context>
 <context>
     <name>SettingsDialog</name>
@@ -2100,6 +2101,8 @@ Do you want to install the update now?</source>
         <source>Total metadata deadline for announce_peer and BEP51. Default: 20 seconds.</source>
         <translation>Общий тайм-аут метаданных для announce_peer и BEP51. По умолчанию: 20 секунд.</translation>
     </message>
+    <message><source>Without 18+ content</source><translation>Без 18+</translation></message>
+    <message><source>Safe search: hide adult content</source><translation>Безопасный поиск: скрывать контент для взрослых</translation></message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

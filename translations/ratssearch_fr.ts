@@ -1520,6 +1520,7 @@ Voulez-vous installer la mise à jour maintenant ?</translation>
         <source>Date</source>
         <translation>Date</translation>
     </message>
+    <message><source>Refreshing data...</source><translation>Actualisation des données...</translation></message>
 </context>
 <context>
     <name>SettingsDialog</name>
@@ -2031,6 +2032,8 @@ Voulez-vous installer la mise à jour maintenant ?</translation>
         <source>Total metadata deadline for announce_peer and BEP51. Default: 20 seconds.</source>
         <translation>Délai total des métadonnées pour announce_peer et BEP51. Par défaut : 20 secondes.</translation>
     </message>
+    <message><source>Without 18+ content</source><translation>Sans contenu 18+</translation></message>
+    <message><source>Safe search: hide adult content</source><translation>Recherche sécurisée : masquer les contenus pour adultes</translation></message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

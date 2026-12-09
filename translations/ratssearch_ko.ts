@@ -1519,6 +1519,7 @@ Do you want to install the update now?</source>
         <source>Date</source>
         <translation>날짜</translation>
     </message>
+    <message><source>Refreshing data...</source><translation>데이터 새로 고침 중...</translation></message>
 </context>
 <context>
     <name>SettingsDialog</name>
@@ -2030,6 +2031,8 @@ Do you want to install the update now?</source>
         <source>Total metadata deadline for announce_peer and BEP51. Default: 20 seconds.</source>
         <translation>announce_peer 및 BEP51의 메타데이터 전체 시간 제한. 기본값: 20초.</translation>
     </message>
+    <message><source>Without 18+ content</source><translation>18세 이상 콘텐츠 제외</translation></message>
+    <message><source>Safe search: hide adult content</source><translation>안전 검색: 성인 콘텐츠 숨기기</translation></message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

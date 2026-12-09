@@ -1520,6 +1520,7 @@ La aplicación se cerrará y se reiniciará automáticamente.
         <source>Date</source>
         <translation>Fecha</translation>
     </message>
+    <message><source>Refreshing data...</source><translation>Actualizando datos...</translation></message>
 </context>
 <context>
     <name>SettingsDialog</name>
@@ -2031,6 +2032,8 @@ La aplicación se cerrará y se reiniciará automáticamente.
         <source>Total metadata deadline for announce_peer and BEP51. Default: 20 seconds.</source>
         <translation>Plazo total de metadatos para announce_peer y BEP51. Predeterminado: 20 segundos.</translation>
     </message>
+    <message><source>Without 18+ content</source><translation>Sin contenido para mayores de 18</translation></message>
+    <message><source>Safe search: hide adult content</source><translation>Búsqueda segura: ocultar contenido para adultos</translation></message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>

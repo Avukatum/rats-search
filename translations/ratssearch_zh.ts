@@ -1519,6 +1519,7 @@ Do you want to install the update now?</source>
         <source>Date</source>
         <translation>日期</translation>
     </message>
+    <message><source>Refreshing data...</source><translation>正在刷新数据…</translation></message>
 </context>
 <context>
     <name>SettingsDialog</name>
@@ -2030,6 +2031,8 @@ Do you want to install the update now?</source>
         <source>Total metadata deadline for announce_peer and BEP51. Default: 20 seconds.</source>
         <translation>announce_peer 和 BEP51 的元数据总时限。默认：20 秒。</translation>
     </message>
+    <message><source>Without 18+ content</source><translation>不显示18+内容</translation></message>
+    <message><source>Safe search: hide adult content</source><translation>安全搜索：隐藏成人内容</translation></message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>
