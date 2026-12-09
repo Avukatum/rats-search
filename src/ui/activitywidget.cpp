@@ -1,5 +1,6 @@
 #include "activitywidget.h"
 #include "app/application.h"
+#include "app/favorites_store.h"
 #include "domain/content.h"
 #include "format.h"
 #include "services/indexing_service.h"
@@ -123,6 +124,15 @@ void ActivityWidget::setApplication(rats::app::Application* app)
     app_ = app;
 
     if (app_) {
+        if (auto* fav = app_->favorites()) connect(fav, &rats::app::FavoritesStore::favoritesChanged, this, [this] {
+            for (int i=0; i<torrentList_->count(); ++i) {
+                auto* item=torrentList_->item(i);
+                auto it=displayedTorrents_.constFind(item->data(Qt::UserRole).toString().toLower());
+                if (it==displayedTorrents_.cend()) continue;
+                std::unique_ptr<QListWidgetItem> updated(createTorrentItem(it.value()));
+                item->setText(updated->text());
+            }
+        });
         // Connect to new torrent signal from the indexing service
         if (auto* indexing = app_->indexing()) {
             connect(indexing, &rats::service::IndexingService::torrentIndexed, this, &ActivityWidget::onNewTorrent);
@@ -292,7 +302,8 @@ QListWidgetItem* ActivityWidget::createTorrentItem(const rats::domain::Torrent& 
     QString dateStr = rats::ui::formatDate(torrent.added);
 
     // Primary text: icon + name
-    QString primaryText = QString("%1 %2").arg(icon, torrent.name);
+    const bool favorite = app_ && app_->favorites() && app_->favorites()->isFavorite(torrent.hash);
+    QString primaryText = QString("%1 %2%3").arg(icon, favorite ? QStringLiteral("★ ") : QString(), torrent.name);
 
     // Secondary text: size, seeders, date
     QString secondaryText;

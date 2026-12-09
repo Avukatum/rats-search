@@ -76,6 +76,7 @@ private slots:
     void testRussianSearchExpansion();
     void testMixedLatinSearchExpansion();
     void testYVariantSearchExpansion();
+    void testV20Separators();
 
 private:
     // Build a valid torrent with a distinct 40-hex hash derived from `n`.
@@ -895,6 +896,32 @@ void TestManticoreQueries::testYVariantSearchExpansion()
     QCOMPARE(found, expected);
     q.expandRussian = false;
     QVERIFY(repo_->searchTorrents(q).isEmpty());
+}
+
+void TestManticoreQueries::testV20Separators()
+{
+    const QStringList names{"angeli_padayut", "Angeli.padayut",
+        "Angeli-padayut", "Angeli padayut", "Angely.padayut", "Angelyi.padajut"};
+    QSet<QString> expected;
+    for (int i=0;i<names.size();++i) {
+        Torrent t=makeTorrent(881200+i,names.at(i));
+        t.fileList={File{QStringLiteral("folder/")+names.at(i)+QStringLiteral(".avi"),100}};
+        QVERIFY(repo_->add(t));
+        QVERIFY(waitForTorrent(t.hash));
+        QVERIFY(waitForFiles(t.hash, 1));
+        expected.insert(t.hash);
+    }
+    TorrentRepository::SearchQuery q;
+    q.text=QStringLiteral("Ангелы падают");
+    q.expandRussian=true; q.limit=20;
+    QTRY_COMPARE_WITH_TIMEOUT(repo_->searchTorrents(q).size(), names.size(), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(repo_->searchFiles(q).size(), names.size(), 5000);
+    QSet<QString> found;
+    for (const auto& hit : repo_->searchTorrents(q)) found.insert(hit.torrent.hash);
+    QCOMPARE(found, expected);
+    found.clear();
+    for (const auto& hit : repo_->searchFiles(q)) found.insert(hit.torrent.hash);
+    QCOMPARE(found, expected);
 }
 
 QTEST_MAIN(TestManticoreQueries)

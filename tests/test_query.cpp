@@ -48,6 +48,7 @@ private slots:
     void testEscapeMatch_keepsWildcard();
     void testRussianExpansion();
     void testMixedLatinExpansion();
+    void testYToI();
 
     // substitute()
     void testSubstitute_noParams();
@@ -414,6 +415,16 @@ void TestQuery::testMixedLatinExpansion()
     const auto longWord = sql::expandSearch(QString(512, QChar(0x044f)), true);
     QVERIFY(longWord.peerQueries.size() <= 6);
     QVERIFY(longWord.matchExpression.size() <= 8192);
+}
+
+void TestQuery::testYToI()
+{
+    auto e = sql::expandSearch(QStringLiteral("Ангелы падают"), true);
+    QVERIFY(e.matchExpression.contains(QStringLiteral("angeli")));
+    QVERIFY(e.matchExpression.contains(QStringLiteral("angely")));
+    QVERIFY(e.matchExpression.contains(QStringLiteral("angelyi")));
+    QVERIFY(e.matchExpression.contains(QStringLiteral("angeli_padayut")));
+    QVERIFY(sql::expandSearch(QStringLiteral("тайный город"), true).matchExpression.contains(QStringLiteral("taynyj")));
 }
 
 QTEST_MAIN(TestQuery)

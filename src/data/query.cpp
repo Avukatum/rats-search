@@ -163,7 +163,7 @@ constexpr qsizetype kLatinVariantsPerWord = 32;
 constexpr qsizetype kLatinVariantsPerQuery = 128;
 constexpr qsizetype kLatinMatchBudget = 8192;
 
-QStringList latinLetters(QChar c)
+QStringList latinLetters(QChar c, bool includeI)
 {
     if (!isRussian(c)) return {QString(c)};
     switch (c.toLower().unicode()) {
@@ -173,23 +173,26 @@ QStringList latinLetters(QChar c)
     case 0x0445: return {"kh", "h"};
     case 0x0446: return {"ts", "c"};
     case 0x0449: return {"shch", "sch"};
-    case 0x044b: return {"y", "yi"};
+    case 0x044b: return includeI ? QStringList{"y", "yi", "i"} : QStringList{"y", "yi"};
     case 0x044e: return {"yu", "ju", "iu"};
     case 0x044f: return {"ya", "ja", "ia"};
     default: return {transliterate(QString(c), 0)};
     }
 }
 
-QStringList latinWordVariants(const QString& word)
+QStringList latinWordVariants(const QString& word, bool extended = true)
 {
     // Do not turn a run made solely of hard/soft signs into a wildcard or
     // silently drop a whole search term. The legacy branch rejects such runs.
     if (transliterate(word, 0).isEmpty()) return {};
     QStringList result;
     for (int p = 0; p < 3; ++p) appendUnique(result, transliterate(word, p));
+    // Preserve all v19 alternatives first; use remaining capacity for new ones.
+    for (bool includeI : {false, true}) {
+    if (includeI && (!extended || !word.contains(QChar(0x044b), Qt::CaseInsensitive))) break;
     QStringList partial{QString()};
     for (QChar c : word) {
-        const auto letters = latinLetters(c);
+        const auto letters = latinLetters(c, includeI);
         QStringList next;
         for (const auto& prefix : partial) {
             for (const auto& letter : letters) {
@@ -205,10 +208,12 @@ QStringList latinWordVariants(const QString& word)
         if (result.size() >= kLatinVariantsPerWord) break;
         appendUnique(result, variant);
     }
+    if (result.size() >= kLatinVariantsPerWord) break;
+    }
     return result;
 }
 
-QString groupedLatin(const QString& query)
+QString groupedLatin(const QString& query, bool extended = true)
 {
     static const QRegularExpression word(QStringLiteral("[\\p{L}\\p{N}_*]+"));
     QString result;
@@ -223,7 +228,7 @@ QString groupedLatin(const QString& query)
         if (!russian) {
             result += escapeMatch(token);
         } else {
-            const auto variants = latinWordVariants(token);
+            const auto variants = latinWordVariants(token, extended);
             if (variants.isEmpty()) return {};
             alternatives += variants.size();
             if (alternatives > kLatinVariantsPerQuery) return {};
@@ -282,13 +287,35 @@ SearchExpansion expandSearch(const QString& query, bool enabled)
         appendUnique(result.peerQueries, latin);
         appendUnique(branches, escapeMatch(latin));
     }
-    const auto combinedLatin = groupedLatin(query);
+    auto combinedLatin = groupedLatin(query);
     // Keep the existing whole-query branches, including punctuation semantics;
     // if the budget is exceeded, only the legacy expansion is used.
     qsizetype existingLength = 0;
     for (const auto& branch : branches) existingLength += branch.size() + 5;
+    if (combinedLatin.isEmpty() || existingLength + combinedLatin.size() + 5 > kLatinMatchBudget)
+        combinedLatin = groupedLatin(query, false);
     if (!combinedLatin.isEmpty() && existingLength + combinedLatin.size() + 5 <= kLatinMatchBudget)
         appendUnique(branches, combinedLatin);
+    // Two-word titles may have an underscore indexed as part of a single token.
+    // Add literal joined alternatives, not wildcards or a schema change.
+    static const QRegularExpression twoWords(QStringLiteral("^([А-Яа-яЁё]+)\\s+([А-Яа-яЁё]+)$"));
+    const auto joined = twoWords.match(query.trimmed());
+    if (joined.hasMatch() && !combinedLatin.isEmpty()) {
+        const auto first = latinWordVariants(joined.captured(1));
+        const auto second = latinWordVariants(joined.captured(2));
+        qsizetype budget = kLatinVariantsPerQuery - first.size() - second.size();
+        qsizetype length = existingLength + combinedLatin.size() + 5;
+        QStringList alternatives;
+        for (const auto& a : first) {
+            for (const auto& b : second) {
+                if (budget <= 0 || alternatives.size() >= kLatinVariantsPerWord) break;
+                const auto term = escapeMatch(a + QLatin1Char('_') + b);
+                if (length + term.size() + 5 > kLatinMatchBudget) break;
+                appendUnique(alternatives, term); --budget; length += term.size() + 5;
+            }
+        }
+        if (!alternatives.isEmpty()) appendUnique(branches, alternatives.join(QStringLiteral(" | ")));
+    }
     if (branches.size() > 1 || branches.first() != original) {
         for (QString& branch : branches)
             branch = QStringLiteral("(") + branch + QStringLiteral(")");
