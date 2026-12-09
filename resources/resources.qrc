@@ -2,6 +2,7 @@
     <qresource prefix="/">
         <file>images/rat-logo.png</file>
         <file>images/icon.png</file>
+        <file>images/kazan-rats-titlebar-24.png</file>
         <file>images/checkmark.svg</file>
         <file>images/chevron-down-l.svg</file>
         <file>images/chevron-down-d.svg</file>

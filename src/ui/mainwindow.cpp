@@ -128,7 +128,7 @@ MainWindow::MainWindow(rats::app::Application* app, QWidget* parent)
 
     setWindowTitle(tr("Rats Search %1 - BitTorrent P2P Search Engine").arg(RATSSEARCH_VERSION_STRING));
     resize(1400, 900); // default size; loadSettings() replaces it with the saved geometry
-    setWindowIcon(QIcon(":/images/icon.png"));
+    setWindowIcon(QIcon(":/images/kazan-rats-titlebar-24.png"));
     setAcceptDrops(true); // drag & drop .torrent files
 
     applyTheme(config ? config->darkMode() : false);
@@ -2535,7 +2535,7 @@ void MainWindow::setupSystemTray()
     }
 
     trayIcon = new QSystemTrayIcon(this);
-    trayIcon->setIcon(QIcon(":/images/icon.png"));
+    trayIcon->setIcon(QIcon(":/images/kazan-rats-titlebar-24.png"));
     trayIcon->setToolTip(tr("Rats Search - P2P Torrent Search Engine"));
 
     trayMenu = new QMenu(this);

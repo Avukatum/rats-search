@@ -47,7 +47,7 @@ void MigrationProgressWindow::setupUi()
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     setAttribute(Qt::WA_QuitOnClose, false);
     setWindowTitle(tr("Rats Search"));
-    setWindowIcon(QIcon(":/images/icon.png"));
+    setWindowIcon(QIcon(":/images/kazan-rats-titlebar-24.png"));
     setObjectName(QStringLiteral("migrationSplash"));
     setFixedSize(460, 210);
 
