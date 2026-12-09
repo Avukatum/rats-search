@@ -1,4 +1,6 @@
 #include "ui/searchresultmodel.h"
+#include "app/favorites_store.h"
+#include <QTemporaryDir>
 #include <QSignalSpy>
 #include <QtTest>
 
@@ -13,6 +15,7 @@ private slots:
     void measuredZeroIsNotUnknown();
     void mergesTransliterationDuplicates();
     void activeRefreshFollowsHash();
+    void favoriteRoleUpdates();
 };
 
 static SearchHit remoteHit()
@@ -148,6 +151,27 @@ void TestSearchResultModel::activeRefreshFollowsHash()
     QVERIFY(model.data(model.index(0, 0), SearchResultModel::RefreshingRole).toBool());
     model.setRefreshing(hit.torrent.hash, false);
     QVERIFY(!model.data(model.index(0, 0), SearchResultModel::RefreshingRole).toBool());
+}
+
+void TestSearchResultModel::favoriteRoleUpdates()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    rats::app::FavoritesStore store(dir.path());
+    SearchResultModel model;
+    model.setFavoritesStore(&store);
+    auto hit=remoteHit();
+    model.addResult(hit);
+    QSignalSpy changed(&model,&QAbstractItemModel::dataChanged);
+    QSignalSpy reset(&model,&QAbstractItemModel::modelReset);
+    QVERIFY(!model.data(model.index(0,0),SearchResultModel::FavoriteRole).toBool());
+    QVERIFY(store.add(hit.torrent));
+    QVERIFY(model.data(model.index(0,0),SearchResultModel::FavoriteRole).toBool());
+    QCOMPARE(model.data(model.index(0,0)).toString(),hit.torrent.name);
+    QVERIFY(store.remove(hit.torrent.hash));
+    QVERIFY(!model.data(model.index(0,0),SearchResultModel::FavoriteRole).toBool());
+    QCOMPARE(changed.count(),2);
+    QCOMPARE(reset.count(),0);
 }
 
 QTEST_GUILESS_MAIN(TestSearchResultModel)

@@ -44,8 +44,10 @@ add_rats_test(test_database_transfer_resume)
 add_rats_test(test_voting_record)
 add_rats_test(test_scrape_queue)
 add_rats_test(test_retry_history)
+add_rats_test(test_tracker_cooldown)
 if(NOT RATS_SEARCH_USE_SYSTEM_LIBRATS)
     add_rats_test(test_v19_tcp)
+    add_rats_test(test_v20_inbound)
 endif()
 
 # The single-instance guard lives in src/bootstrap (executable-only, not in
@@ -129,9 +131,13 @@ add_custom_target(check
             test_database_dump
             test_voting_record
             test_single_instance
-            test_theme test_retry_history
+            test_theme test_retry_history test_tracker_cooldown
     COMMENT "Running all tests..."
 )
+
+if(TARGET test_v20_inbound)
+    add_dependencies(check test_v20_inbound test_v19_tcp)
+endif()
 
 message(STATUS "")
 message(STATUS "=== Rats Search Tests ===")

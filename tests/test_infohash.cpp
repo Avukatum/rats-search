@@ -24,6 +24,7 @@ private slots:
     void testNormalize_lowercases();
     void testNormalize_trims();
     void testLengthConstant();
+    void testExactSearch();
 };
 
 void TestInfohash::testIsValid_valid()
@@ -93,6 +94,27 @@ void TestInfohash::testNormalize_trims()
 void TestInfohash::testLengthConstant()
 {
     QCOMPARE(rats::infohash::kLength, 40);
+}
+
+void TestInfohash::testExactSearch()
+{
+    using rats::infohash::parseSearch;
+    const QString hex="0123456789abcdef0123456789abcdef01234567";
+    const QString b32="AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH";
+    QCOMPARE(parseSearch("  "+hex.toUpper()+"  "),hex);
+    QCOMPARE(parseSearch(b32),hex);
+    QCOMPARE(parseSearch(b32.toLower()),hex);
+    QCOMPARE(parseSearch("magnet:?xt=urn:btih:"+b32+"&dn=ignored&tr=udp%3A%2F%2Fexample.org"),hex);
+    QCOMPARE(parseSearch("magnet:?xt=urn%3Abtih%3A"+hex+"&xt=urn:btmh:1220deadbeef"),hex);
+    QCOMPARE(parseSearch("magnet:?xt=urn:btih:"+hex+"&xt=urn:btih:"+b32),hex);
+    QVERIFY(parseSearch("prefix "+hex+" suffix").isEmpty());
+    QVERIFY(parseSearch(hex+"a").isEmpty());
+    QVERIFY(parseSearch("magnet:?dn="+hex).isEmpty());
+    QVERIFY(parseSearch("magnet:?xt=urn:btmh:1220deadbeef").isEmpty());
+    QVERIFY(parseSearch("magnet:?xt=urn:btih:"+hex+"&xt=urn:btih:"+QString(40,'f')).isEmpty());
+    QVERIFY(parseSearch("magnet:?xt=urn:btih:"+hex+"&xt=urn:btih:bad").isEmpty());
+    QVERIFY(parseSearch("magnet:?xt=urn:btih:"+hex+"&dn=%zz").isEmpty());
+    QVERIFY(parseSearch(QString(32,'1')).isEmpty());
 }
 
 QTEST_MAIN(TestInfohash)
