@@ -129,8 +129,11 @@ void PeerApi::handleSearchRequest(const QString& peerId, const QJsonObject& data
     const QVector<domain::SearchHit> hits = app_->search()->searchTorrents(req);
     qInfo() << "[PeerApi] search" << req.query << "->" << hits.size() << "results for" << shortId(peerId);
 
-    for (const domain::SearchHit& hit : hits)
-        app_->transport()->sendMessage(peerId, "searchTorrent_response", domain::codec::toJson(hit.torrent));
+    for (const domain::SearchHit& hit : hits) {
+        QJsonObject result = domain::codec::toJson(hit.torrent);
+        result["query"] = req.query; // optional echo; legacy peers ignore it
+        app_->transport()->sendMessage(peerId, "searchTorrent_response", result);
+    }
 }
 
 void PeerApi::handleSearchFilesRequest(const QString& peerId, const QJsonObject& data)
@@ -144,6 +147,7 @@ void PeerApi::handleSearchFilesRequest(const QString& peerId, const QJsonObject&
 
     for (const domain::SearchHit& hit : hits) {
         QJsonObject result = domain::codec::toJson(hit);
+        result["query"] = req.query;
         // Legacy peers read matching file paths from the "path" key.
         if (!hit.matchingPaths.isEmpty()) {
             QJsonArray paths;
@@ -284,7 +288,8 @@ void PeerApi::handleSearchResult(const QString& peerId, const QJsonObject& data)
 
 void PeerApi::handleSearchFilesResult(const QString& peerId, const QJsonObject& data)
 {
-    const QString query = data["text"].toString();
+    QString query = data["query"].toString();
+    if (query.isEmpty()) query = data["text"].toString();
 
     QJsonObject item = data;
     item["isFileMatch"] = true;

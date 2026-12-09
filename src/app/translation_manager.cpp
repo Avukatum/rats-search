@@ -63,7 +63,7 @@ QString TranslationManager::systemLanguage()
     // uiLanguages follows the OS interface language preference, rather than
     // the numeric/date formatting locale. Pick the first supported language.
     for (const QString& locale : QLocale::system().uiLanguages()) {
-        const QString code = locale.left(2).toLower();
+        const QString code = locale.section(QLatin1Char('-'), 0, 0).section(QLatin1Char('_'), 0, 0).toLower();
         if (instance().hasLanguage(code)) return code;
     }
     return QStringLiteral("en");

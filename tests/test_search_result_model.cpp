@@ -11,6 +11,7 @@ private slots:
     void localFileMatchReplacesRemoteStats();
     void sortsAllColumnsAndLiveCounts();
     void measuredZeroIsNotUnknown();
+    void mergesTransliterationDuplicates();
 };
 
 static SearchHit remoteHit()
@@ -112,6 +113,25 @@ void TestSearchResultModel::measuredZeroIsNotUnknown()
     model.updateCounts(b.torrent.hash, -1, 0, -1);
     QCOMPARE(model.getTorrent(0).knownSeeders(), 0);
     QCOMPARE(model.getTorrent(0).knownLeechers(), 0);
+}
+
+void TestSearchResultModel::mergesTransliterationDuplicates()
+{
+    SearchResultModel model;
+    auto first = remoteHit();
+    model.addResult(first);
+    auto second = first;
+    second.torrent.hash = second.torrent.hash.toUpper();
+    model.addResult(second);
+    QCOMPARE(model.rowCount(), 1);
+    first.fromFileMatch = true;
+    first.matchingPaths = { QStringLiteral("folder/<b>file</b>.txt") };
+    model.addFileResult(first);
+    second.fromFileMatch = true;
+    second.matchingPaths = { QStringLiteral("folder/file.<b>txt</b>"), QStringLiteral("folder/other.txt") };
+    model.addFileResult(second);
+    QCOMPARE(model.rowCount(), 1);
+    QCOMPARE(model.getHit(0).matchingPaths.size(), 2);
 }
 
 QTEST_GUILESS_MAIN(TestSearchResultModel)

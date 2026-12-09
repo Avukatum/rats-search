@@ -579,6 +579,7 @@ void MainWindow::updateStatusMessageElide()
 void MainWindow::resizeEvent(QResizeEvent* event)
 {
     QMainWindow::resizeEvent(event);
+    updateRefreshButtonSize();
     // The message slot shrinks with the window — re-elide so the counters to its
     // left keep their space.
     updateStatusMessageElide();
@@ -1559,6 +1560,7 @@ void MainWindow::updateRefreshButtonSize()
         refreshDataButton_->setFixedWidth(width);
     }
     if (rect.height() > 0) refreshDataButton_->setFixedHeight(rect.height());
+    updateRefreshButton();
 }
 
 void MainWindow::updateRefreshButton()
@@ -1576,16 +1578,27 @@ void MainWindow::updateRefreshButton()
         refreshDataButton_->style()->polish(refreshDataButton_);
         refreshDataButton_->update();
     }
+    // Use the full wording whenever it fits the neighboring-tab geometry.
+    // The exact progress always remains available in the tooltip.
+    const QFontMetrics metrics(refreshDataButton_->font());
+    const int available = qMax(0, refreshDataButton_->width() - 34); // QSS padding + border
+    auto fit = [&](const QString& full, const QString& compact, const QString& shortest) {
+        if (metrics.horizontalAdvance(full) <= available) return full;
+        if (metrics.horizontalAdvance(compact) <= available) return compact;
+        return metrics.elidedText(shortest, Qt::ElideRight, available);
+    };
     if (refreshRunning_) {
         const QString fullLabel = (refreshCancelled_ ? tr("Stopping (%1/%2)") : tr("Stop refresh (%1/%2)"))
             .arg(refreshDone_).arg(refreshHashes_.size());
-        refreshDataButton_->setText(refreshCancelled_ ? tr("Stopping") : tr("Stop"));
+        const QString shortLabel = refreshCancelled_ ? tr("Stopping") : tr("Stop");
+        const QString compact = QStringLiteral("%1 %2/%3").arg(shortLabel).arg(refreshDone_).arg(refreshHashes_.size());
+        refreshDataButton_->setText(fit(fullLabel, compact, shortLabel));
         refreshDataButton_->setEnabled(!refreshCancelled_);
         refreshDataButton_->setToolTip(fullLabel + QLatin1Char('\n') +
             tr("Data received: %1; no data: %2; skipped: %3. Already submitted requests finish normally.")
                 .arg(refreshFound_).arg(refreshNoData_).arg(refreshSkipped_));
     } else {
-        refreshDataButton_->setText(tr("Refresh"));
+        refreshDataButton_->setText(fit(tr("Refresh data"), tr("Refresh"), tr("Refresh")));
         refreshDataButton_->setEnabled(eligible);
         const QString hint = tr("Refresh data") + QLatin1Char('\n')
             + tr("Refresh only loaded torrents in this tab, using enabled statistics and website-info sources.");

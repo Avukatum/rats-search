@@ -8,6 +8,7 @@
  * searchd executable to be discoverable via the standard import paths.
  */
 
+#include <algorithm>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonObject>
@@ -72,6 +73,7 @@ private slots:
     void testImportIsAMergeNotADuplicate();
     void testCancelledExportLeavesNoFile();
     void testInterruptedImportResumesWhereItStopped();
+    void testRussianSearchExpansion();
 
 private:
     // Build a valid torrent with a distinct 40-hex hash derived from `n`.
@@ -781,6 +783,53 @@ void TestManticoreQueries::testInterruptedImportResumesWhereItStopped()
     QVERIFY(rest.processed > 0);
     QVERIFY(rest.processed < exported.torrents);
     QVERIFY(firstPass + rest.processed >= exported.torrents);
+}
+
+void TestManticoreQueries::testRussianSearchExpansion()
+{
+    const QStringList names{
+        QStringLiteral("Чёрный лёд qzvtest"),
+        QStringLiteral("Черный лед qzvtest"),
+        QStringLiteral("Чёрный лед qzvtest"),
+        QStringLiteral("Черный лёд qzvtest"),
+        QStringLiteral("chyornyy lyod qzvtest"),
+        QStringLiteral("chernyy led qzvtest"),
+        QStringLiteral("chjornyj ljod qzvtest")
+    };
+    QSet<QString> expected;
+    for (int i = 0; i < names.size(); ++i) {
+        Torrent t = makeTorrent(880000 + i, names.at(i));
+        t.fileList = { File{ QStringLiteral("folder/") + names.at(i) + QStringLiteral(".mkv"), 100 } };
+        QVERIFY(repo_->add(t));
+        QVERIFY(waitForTorrent(t.hash));
+        QVERIFY(waitForFiles(t.hash, 1));
+        expected.insert(t.hash);
+    }
+    TorrentRepository::SearchQuery q;
+    q.text = names.first();
+    q.expandRussian = true;
+    q.limit = 20;
+    QTRY_COMPARE_WITH_TIMEOUT(repo_->searchTorrents(q).size(), names.size(), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(repo_->searchFiles(q).size(), names.size(), 5000);
+    QSet<QString> found;
+    for (const auto& hit : repo_->searchTorrents(q)) found.insert(hit.torrent.hash);
+    QCOMPARE(found, expected);
+    found.clear();
+    for (const auto& hit : repo_->searchFiles(q)) {
+        QVERIFY(!hit.matchingPaths.isEmpty());
+        found.insert(hit.torrent.hash);
+    }
+    QCOMPARE(found, expected);
+    q.text = QStringLiteral("Черный лед qzvtest");
+    const auto reverse = repo_->searchTorrents(q);
+    QVERIFY(std::any_of(reverse.cbegin(), reverse.cend(), [&](const auto& hit) {
+        return hit.torrent.name == names.first();
+    }));
+    q.expandRussian = false;
+    const auto literal = repo_->searchTorrents(q);
+    QVERIFY(std::none_of(literal.cbegin(), literal.cend(), [&](const auto& hit) {
+        return hit.torrent.name == names.at(4) || hit.torrent.name == names.at(5) || hit.torrent.name == names.at(6);
+    }));
 }
 
 QTEST_MAIN(TestManticoreQueries)

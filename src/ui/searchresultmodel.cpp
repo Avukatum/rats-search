@@ -233,8 +233,15 @@ void SearchResultModel::mergeFileResultIntoExisting(const SearchHit& fileResult)
     for (int i = 0; i < results_.size(); ++i) {
         if (results_[i].torrent.hash.compare(fileResult.torrent.hash, Qt::CaseInsensitive) == 0) {
             // Merge the matching paths into existing result
+            const auto plainPath = [](QString path) {
+                return path.remove(QStringLiteral("<b>")).remove(QStringLiteral("</b>"));
+            };
             for (const QString& path : fileResult.matchingPaths) {
-                if (!results_[i].matchingPaths.contains(path)) {
+                const QString plain = plainPath(path);
+                const auto& existing = results_[i].matchingPaths;
+                if (std::none_of(existing.cbegin(), existing.cend(), [&](const QString& old) {
+                        return plainPath(old) == plain;
+                    })) {
                     results_[i].matchingPaths.append(path);
                 }
             }
