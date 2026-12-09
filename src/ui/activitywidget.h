@@ -100,7 +100,7 @@ private:
 
     // Configuration
     static const int MAX_QUEUE_SIZE = 1000;
-    static const int MAX_DISPLAY_SIZE = 15;
+    static const int MAX_DISPLAY_SIZE = 30;
     static const int DISPLAY_SPEED_MS = 850; // Delay between displaying torrents
     static const int COUNTER_UPDATE_MS = 40; // How often to update queue counter
 

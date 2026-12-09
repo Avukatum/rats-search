@@ -8,6 +8,7 @@
 
 #ifdef _WIN32
 #include <QSettings>
+#include <QFileInfo>
 #endif
 
 static const char* APP_ID = "RatsSearch";
@@ -208,6 +209,34 @@ bool AutoStartManager::isEnabled()
 // ============================================================================
 // Common
 // ============================================================================
+
+void AutoStartManager::migrateLegacyEntry()
+{
+#ifdef _WIN32
+    QSettings settings("HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", QSettings::NativeFormat);
+    if (!settings.contains(APP_ID)) return;
+    QString previous = settings.value(APP_ID).toString().trimmed();
+    // Only migrate the quoted path our own enable() wrote; do not rewrite
+    // custom arguments or an unrelated installation.
+    if (!previous.startsWith(QLatin1Char('"')) || !previous.endsWith(QLatin1Char('"'))) return;
+    previous = QDir::fromNativeSeparators(previous.mid(1, previous.size() - 2));
+    const QFileInfo oldExe(previous);
+    const QFileInfo newExe(appPath());
+    if (oldExe.fileName().compare(QStringLiteral("RatsSearch.exe"), Qt::CaseInsensitive) != 0
+        || newExe.fileName().compare(QStringLiteral("KRSearch.exe"), Qt::CaseInsensitive) != 0) return;
+    const QDir oldDir = oldExe.absoluteDir();
+    const QDir newDir = newExe.absoluteDir();
+    const bool sameDirectory = oldDir.absolutePath().compare(newDir.absolutePath(), Qt::CaseInsensitive) == 0;
+    QDir oldParent(oldDir), newParent(newDir);
+    const bool siblingRename = newDir.dirName().compare(QStringLiteral("KRatsSearch"), Qt::CaseInsensitive) == 0
+        && (oldDir.dirName().compare(QStringLiteral("RatsSearch"), Qt::CaseInsensitive) == 0
+            || oldDir.dirName().compare(QStringLiteral("RedSearch"), Qt::CaseInsensitive) == 0)
+        && oldParent.cdUp() && newParent.cdUp()
+        && oldParent.absolutePath().compare(newParent.absolutePath(), Qt::CaseInsensitive) == 0
+        && !oldExe.exists();
+    if (sameDirectory || siblingRename) enable();
+#endif
+}
 
 bool AutoStartManager::setEnabled(bool enabled)
 {

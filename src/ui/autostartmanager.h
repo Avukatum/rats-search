@@ -31,6 +31,9 @@ public:
      */
     static bool isEnabled();
 
+    // Preserve an existing Windows autostart entry after a manual rename.
+    static void migrateLegacyEntry();
+
     /**
      * @brief Set autostart state (convenience method)
      * @param enabled true to enable, false to disable

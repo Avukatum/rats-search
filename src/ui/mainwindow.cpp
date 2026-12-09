@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "autostartmanager.h"
 #include "searchresultmodel.h"
 #include "theme.h"
 #include "torrentdetailspanel.h"
@@ -126,7 +127,7 @@ MainWindow::MainWindow(rats::app::Application* app, QWidget* parent)
         }
     }
 
-    setWindowTitle(tr("Rats Search %1 - BitTorrent P2P Search Engine").arg(RATSSEARCH_VERSION_STRING));
+    setWindowTitle(QStringLiteral("KRats Search"));
     resize(1400, 900); // default size; loadSettings() replaces it with the saved geometry
     setWindowIcon(QIcon(":/images/window-icon.png"));
     setAcceptDrops(true); // drag & drop .torrent files
@@ -146,6 +147,8 @@ MainWindow::MainWindow(rats::app::Application* app, QWidget* parent)
     wireWidgets();
     connectSignals();
     updateRefreshButton();
+    QTimer::singleShot(0, this, &MainWindow::updateRefreshButtonSize);
+    AutoStartManager::migrateLegacyEntry();
 
     if (config) {
         const QString regexError = rats::common::nameRegexError(config->filtersNamingRegExp());
@@ -368,8 +371,7 @@ void MainWindow::setupUi()
         mainTabBar_->setCurrentIndex((mainTabBar_->currentIndex() + mainTabBar_->count() - 1) % mainTabBar_->count());
     });
 
-    // Reserve room for the longest progress label, but paint only the natural
-    // button width so its accent halo matches the neighboring tabs.
+    // Match the visible neighboring tab; keep the action geometry stable.
     auto* refreshActionSlot = new QWidget(centralWidget);
     auto* refreshActionLayout = new QHBoxLayout(refreshActionSlot);
     refreshActionLayout->setContentsMargins(0, 0, 0, 0);
@@ -382,6 +384,9 @@ void MainWindow::setupUi()
     refreshDataButton_->setCursor(Qt::PointingHandCursor);
     updateRefreshButtonSize();
     connect(refreshDataButton_, &QPushButton::clicked, this, &MainWindow::onRefreshDataClicked);
+    connect(searchResultModel, &QAbstractItemModel::modelReset, this, &MainWindow::updateRefreshButton);
+    connect(searchResultModel, &QAbstractItemModel::rowsInserted, this, &MainWindow::updateRefreshButton);
+    connect(searchResultModel, &QAbstractItemModel::rowsRemoved, this, &MainWindow::updateRefreshButton);
     updateRefreshButton();
 
     auto* tabHeader = new QHBoxLayout();
@@ -1529,34 +1534,27 @@ void MainWindow::onSortOrderChanged(int index)
 
 void MainWindow::updateRefreshButtonSize()
 {
-    if (!refreshDataButton_) return;
+    if (!refreshDataButton_ || !mainTabBar_ || !tabWidget) return;
+    mainTabBar_->ensurePolished();
     refreshDataButton_->ensurePolished();
-    const QString current = refreshDataButton_->text();
-    int width = 0;
-    // Reserve room for progress without relayout on every completed hash.
-    // Recompute only when setting up the button or applying a new theme/font.
-    for (const QString& label : {tr("Refresh data"),
-             tr("Stopping (%1/%2)").arg(8888).arg(8888),
-             tr("Stop refresh (%1/%2)").arg(8888).arg(8888)}) {
-        refreshDataButton_->setText(label);
-        width = qMax(width, refreshDataButton_->sizeHint().width());
+    const int index = tabWidget->indexOf(favoritesWidget);
+    if (index < 0) return;
+    const QRect rect = mainTabBar_->tabRect(index);
+    // Exclude the tab's external right margin from the painted action width.
+    const int width = rect.width() - 2;
+    if (width > 0) {
+        refreshDataButton_->parentWidget()->setFixedWidth(width);
+        refreshDataButton_->setFixedWidth(width);
     }
-    refreshDataButton_->setText(current);
-    // The slot stays wide enough for progress; the button itself follows its
-    // text. Use the actual tab height (also after theme/font changes).
-    refreshDataButton_->parentWidget()->setFixedWidth(width);
-    if (mainTabBar_ && mainTabBar_->count() > 0) {
-        mainTabBar_->ensurePolished();
-        const int tabHeight = mainTabBar_->tabRect(0).height();
-        if (tabHeight > 0) refreshDataButton_->setFixedHeight(tabHeight);
-    }
+    if (rect.height() > 0) refreshDataButton_->setFixedHeight(rect.height());
 }
 
 void MainWindow::updateRefreshButton()
 {
     if (!refreshDataButton_ || !tabWidget) return;
     const auto* tab = tabWidget->currentWidget();
-    const bool eligible = tab && tab != activityWidget && tab != downloadsWidget;
+    const bool eligible = tab && tab != activityWidget && tab != downloadsWidget
+        && (tab != resultsTableView->parentWidget() || searchResultModel->rowCount() > 0);
     const QString phase = refreshRunning_
         ? (refreshCancelled_ ? QStringLiteral("stopping") : QStringLiteral("running"))
         : QStringLiteral("idle");
@@ -1567,16 +1565,18 @@ void MainWindow::updateRefreshButton()
         refreshDataButton_->update();
     }
     if (refreshRunning_) {
-        refreshDataButton_->setText((refreshCancelled_ ? tr("Stopping (%1/%2)") : tr("Stop refresh (%1/%2)"))
-            .arg(refreshDone_).arg(refreshHashes_.size()));
+        const QString fullLabel = (refreshCancelled_ ? tr("Stopping (%1/%2)") : tr("Stop refresh (%1/%2)"))
+            .arg(refreshDone_).arg(refreshHashes_.size());
+        refreshDataButton_->setText(refreshCancelled_ ? tr("Stopping") : tr("Stop"));
         refreshDataButton_->setEnabled(!refreshCancelled_);
-        refreshDataButton_->setToolTip(refreshDataButton_->text() + QLatin1Char('\n') +
+        refreshDataButton_->setToolTip(fullLabel + QLatin1Char('\n') +
             tr("Data received: %1; no data: %2; skipped: %3. Already submitted requests finish normally.")
                 .arg(refreshFound_).arg(refreshNoData_).arg(refreshSkipped_));
     } else {
-        refreshDataButton_->setText(tr("Refresh data"));
+        refreshDataButton_->setText(tr("Refresh"));
         refreshDataButton_->setEnabled(eligible);
-        const QString hint = tr("Refresh only loaded torrents in this tab, using enabled statistics and website-info sources.");
+        const QString hint = tr("Refresh data") + QLatin1Char('\n')
+            + tr("Refresh only loaded torrents in this tab, using enabled statistics and website-info sources.");
         refreshDataButton_->setToolTip(refreshSummary_.isEmpty() ? hint : hint + QLatin1Char('\n') + refreshSummary_);
     }
 }
@@ -2616,6 +2616,10 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 void MainWindow::changeEvent(QEvent* event)
 {
     QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange
+        || event->type() == QEvent::LanguageChange) {
+        QTimer::singleShot(0, this, [this]() { updateRefreshButtonSize(); updateRefreshButton(); });
+    }
 
     if (event->type() == QEvent::WindowStateChange) {
         bool minimizeToTray = app_ && app_->config() ? app_->config()->trayOnMinimize() : false;
