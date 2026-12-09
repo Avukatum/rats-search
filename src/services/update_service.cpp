@@ -43,7 +43,7 @@ constexpr char kWindowsUpdaterTemplate[] = ":/update/windows_updater.bat.in";
 constexpr char kUnixUpdaterTemplate[] = ":/update/unix_updater.sh.in";
 
 // Executable / process names substituted into the updater scripts.
-constexpr char kWindowsAppExe[] = "RatsSearch.exe";
+constexpr char kWindowsAppExe[] = "KRSearch.exe";
 constexpr char kWindowsSearchdExe[] = "searchd.exe";
 constexpr char kUnixAppName[] = "RatsSearch";
 constexpr char kUnixSearchdName[] = "searchd";
@@ -163,8 +163,7 @@ QString UpdateService::getPlatformAssetName() const
     QString arch;
 
 #ifdef Q_OS_WIN
-    os = "Windows";
-    arch = "x64"; // We only build for x64 currently
+    return QStringLiteral("KRatsSearch"); // Windows x64, fixed asset name
 #elif defined(Q_OS_MACOS)
     os = "macOS";
     // Check if running on Apple Silicon
@@ -280,7 +279,12 @@ void UpdateService::onCheckReplyFinished()
         // Check if asset starts with our platform prefix and has correct extension
         // Handles both old format (RatsSearch-Windows-x64.zip) and
         // new versioned format (RatsSearch-Windows-x64-v1.2.3.zip)
-        if (name.startsWith(assetPrefix, Qt::CaseInsensitive)) {
+#ifdef Q_OS_WIN
+        const bool platformMatch = name.compare(assetPrefix + QStringLiteral(".zip"), Qt::CaseInsensitive) == 0;
+#else
+        const bool platformMatch = name.startsWith(assetPrefix, Qt::CaseInsensitive);
+#endif
+        if (platformMatch) {
             for (const QString& ext : expectedExtensions) {
                 if (name.endsWith(ext, Qt::CaseInsensitive)) {
                     updateInfo_.downloadUrl = asset["browser_download_url"].toString();

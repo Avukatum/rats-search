@@ -39,6 +39,12 @@ for /d %%D in ("%SOURCE_DIR%\*") do (
     )
 )
 
+if not exist "%SOURCE_DIR%\@APP_EXE@" (
+    echo Update failed! Expected executable not found.
+    pause
+    exit /b 1
+)
+
 echo Copying from %SOURCE_DIR% to %DEST_DIR%
 xcopy /E /Y /I "%SOURCE_DIR%\*" "%DEST_DIR%\" >nul 2>&1
 

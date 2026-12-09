@@ -184,8 +184,8 @@ jobs:
         shell: powershell
         run: |
           $version = "${{ steps.version.outputs.VERSION }}"
-          $packageDir = "RedSearch"
-          $zipName = "RatsSearch-Windows-x64-${version}.zip"
+          $packageDir = "KRatsSearch"
+          $zipName = "KRatsSearch.zip"
           
           New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
           
@@ -198,16 +198,17 @@ jobs:
           if (-not $crt) { throw "MSVC x64 CRT directory not found" }
           Copy-Item (Join-Path $crt.FullName "*.dll") -Destination $packageDir -Force
 
-          foreach ($file in @("RatsSearch.exe", "searchd.exe", "libmysql.dll", "sqldrivers/qsqlmysql.dll", "platforms/qwindows.dll", "Qt6Core.dll", "vcruntime140.dll")) {
+          foreach ($file in @("KRSearch.exe", "searchd.exe", "libmysql.dll", "sqldrivers/qsqlmysql.dll", "platforms/qwindows.dll", "Qt6Core.dll", "vcruntime140.dll")) {
             if (-not (Test-Path (Join-Path $packageDir $file))) { throw "Missing package file: $file" }
           }
+          if (Test-Path (Join-Path $packageDir "RatsSearch.exe")) { throw "Legacy executable in package" }
           Compress-Archive -Path $packageDir -DestinationPath $zipName -Force
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zipName).Path)
           try {
             $entries = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
-            if (@($entries | Where-Object { $_ -notlike "RedSearch/*" }).Count -ne 0) { throw "Unexpected ZIP root" }
-            if ($entries -notcontains "RedSearch/RatsSearch.exe") { throw "Executable not at archive root" }
+            if (@($entries | Where-Object { $_ -notlike "KRatsSearch/*" }).Count -ne 0) { throw "Unexpected ZIP root" }
+            if ($entries -notcontains "KRatsSearch/KRSearch.exe") { throw "Executable not at archive root" }
           } finally {
             $archive.Dispose()
           }
@@ -228,7 +229,7 @@ jobs:
               [Environment]::SetEnvironmentVariable($key, $null, "Process")
             }
             $env:QT_COMMAND_LINE_PARSER_NO_GUI_MESSAGE_BOXES = "1"
-            $exe = Join-Path $smokeDir "RedSearch\RatsSearch.exe"
+            $exe = Join-Path $smokeDir "KRatsSearch\KRSearch.exe"
 
             # Start-Process -PassThru in Windows PowerShell 5.1 can lose ExitCode
             # for a short-lived GUI process. Own the native process handle via
@@ -276,7 +277,7 @@ jobs:
       - name: Upload artifact (ZIP)
         uses: actions/upload-artifact@v7
         with:
-          path: RatsSearch-Windows-x64-*.zip
+          path: KRatsSearch.zip
           archive: false
           if-no-files-found: error
           retention-days: 30
@@ -667,7 +668,7 @@ jobs:
         run: |
           VERSION="${{ steps.version.outputs.VERSION }}"
           QT_ROOT="${{ env.QT_ROOT_DIR }}"
-          PACKAGE=RedSearch
+          PACKAGE=KRatsSearch
           mkdir -p "$PACKAGE/lib" "$PACKAGE/plugins"
           cp -a build/bin/. "$PACKAGE/"
           test -x "$PACKAGE/RatsSearch"
@@ -708,19 +709,19 @@ jobs:
           chmod +x "$PACKAGE/run.sh"
           tar -czf "RatsSearch-Linux-x64-${VERSION}.tar.gz" "$PACKAGE"
           tar -tzf "RatsSearch-Linux-x64-${VERSION}.tar.gz" > package-contents.txt
-          if grep -qv '^RedSearch/' package-contents.txt; then
+          if grep -qv '^KRatsSearch/' package-contents.txt; then
             echo "Unexpected tar.gz root" >&2
             exit 1
           fi
-          grep -qx 'RedSearch/RatsSearch' package-contents.txt
+          grep -qx 'KRatsSearch/RatsSearch' package-contents.txt
 
           smoke_dir=$(mktemp -d)
           tar -xzf "RatsSearch-Linux-x64-${VERSION}.tar.gz" -C "$smoke_dir"
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH -u QT_QPA_PLATFORM_PLUGIN_PATH -u QTDIR -u QT_ROOT_DIR \
-            QT_QPA_PLATFORM=offscreen "$smoke_dir/RedSearch/run.sh" --version
+            QT_QPA_PLATFORM=offscreen "$smoke_dir/KRatsSearch/run.sh" --version
           # Missing required dependencies must fail the optional Linux job.
           for binary in RatsSearch searchd plugins/platforms/libqxcb.so plugins/sqldrivers/libqsqlmysql.so; do
-            dependencies=$(LD_LIBRARY_PATH="$smoke_dir/RedSearch/lib" ldd "$smoke_dir/RedSearch/$binary")
+            dependencies=$(LD_LIBRARY_PATH="$smoke_dir/KRatsSearch/lib" ldd "$smoke_dir/KRatsSearch/$binary")
             echo "$dependencies"
             if grep -q 'not found' <<< "$dependencies"; then exit 1; fi
           done

@@ -1,5 +1,5 @@
 #define MyAppName "Rats Search"
-#define MyAppExeName "RatsSearch.exe"
+#define MyAppExeName "KRSearch.exe"
 #define MyAppPublisher "DEgITx"
 #define MyAppURL "https://github.com/DEgITx/rats-search"
 
