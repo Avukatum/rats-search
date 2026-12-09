@@ -413,8 +413,13 @@ QVector<SearchHit> TorrentRepository::searchTorrents(const SearchQuery& q)
     const bool byHash = hexRe.match(q.text).hasMatch();
     if (byHash)
         builder.whereEq(QStringLiteral("id"), rowIdFromHash(q.text));
-    else
-        builder.matchAgainst(q.text);
+    else {
+        const auto expansion = sql::expandSearch(q.text, q.expandRussian);
+        if (expansion.matchExpression.isEmpty())
+            builder.matchAgainst(q.text);
+        else
+            builder.whereRaw(QStringLiteral("MATCH(%1)").arg(sql::quote(expansion.matchExpression)));
+    }
 
     if (q.safeSearch)
         builder.whereRaw(QStringLiteral("contentCategory != %1").arg(domain::toId(ContentCategory::XXX)));
@@ -453,7 +458,12 @@ QVector<SearchHit> TorrentRepository::searchFiles(const SearchQuery& q)
     // filter/sort their parents, and only then apply the requested page.
     // Manticore's default max_matches is 1000. This intentionally bounds
     // synchronous UI work; broad queries are not a full-index global sort.
-    const auto fileRows = db_->query(sql, { q.text, sql::escapeMatch(q.text), 0, 1000 });
+    const auto expansion = sql::expandSearch(q.text, q.expandRussian);
+    const auto fileRows = expansion.matchExpression.isEmpty()
+        ? db_->query(sql, { q.text, sql::escapeMatch(q.text), 0, 1000 })
+        : db_->query(QStringLiteral("SELECT *, HIGHLIGHT({around=100,force_all_words=1},'path') AS snippet "
+                                    "FROM files WHERE MATCH(?) LIMIT ?,?"),
+              { expansion.matchExpression, 0, 1000 });
     if (fileRows.isEmpty())
         return hits;
 

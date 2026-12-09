@@ -126,7 +126,7 @@ void SearchResultModel::addResult(const SearchHit& result)
 {
     // Check for duplicates by hash
     for (int i = 0; i < results_.size(); ++i) {
-        if (results_[i].torrent.hash == result.torrent.hash) {
+        if (results_[i].torrent.hash.compare(result.torrent.hash, Qt::CaseInsensitive) == 0) {
             // Same torrent from two sources: local wins. A peer usually answers
             // after the local query has already filled the table, so without this
             // the row would keep the "remote" tint for a torrent we do have.
@@ -231,7 +231,7 @@ void SearchResultModel::mergeFileResultIntoExisting(const SearchHit& fileResult)
 {
     // Check if this torrent already exists in results
     for (int i = 0; i < results_.size(); ++i) {
-        if (results_[i].torrent.hash == fileResult.torrent.hash) {
+        if (results_[i].torrent.hash.compare(fileResult.torrent.hash, Qt::CaseInsensitive) == 0) {
             // Merge the matching paths into existing result
             for (const QString& path : fileResult.matchingPaths) {
                 if (!results_[i].matchingPaths.contains(path)) {

@@ -32,6 +32,7 @@ public:
         qint64 sizeMax = 0;
         int filesMin = 0;
         int filesMax = 0;
+        bool expandRussian = false; // incoming REST/P2P requests stay literal
     };
 
     explicit SearchService(data::TorrentRepository* repository, QObject* parent = nullptr);

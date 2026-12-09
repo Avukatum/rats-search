@@ -36,6 +36,7 @@ public:
         qint64 sizeMax = 0;
         int filesMin = 0;
         int filesMax = 0;
+        bool expandRussian = false; // opt-in from interactive search only
     };
 
     struct Statistics {

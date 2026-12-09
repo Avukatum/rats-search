@@ -33,6 +33,7 @@ data::TorrentRepository::SearchQuery SearchService::toRepositoryQuery(const Requ
     q.sizeMax = r.sizeMax;
     q.filesMin = r.filesMin;
     q.filesMax = r.filesMax;
+    q.expandRussian = r.expandRussian;
     return q;
 }
 

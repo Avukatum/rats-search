@@ -34,6 +34,14 @@ QString formatValue(const QVariant& value);
 // is still a plain string to be handed to formatValue()/quote().
 QString escapeMatch(const QString& userQuery);
 
+// Generated only from escaped literal input and our own grouping operators.
+// Empty matchExpression means use the original search path unchanged.
+struct SearchExpansion {
+    QStringList peerQueries;
+    QString matchExpression;
+};
+SearchExpansion expandSearch(const QString& query, bool enabled);
+
 // Replace each '?' placeholder in `sql` with the formatValue() of the next
 // param. This is the raw-SQL equivalent of bound parameters.
 QString substitute(const QString& sql, const QVariantList& params);

@@ -27,6 +27,7 @@
 #include "common/result.h"
 #include "common/naming_regex.h"
 #include "data/torrent_repository.h"
+#include "data/query.h"
 #include "domain/content.h"
 #include "domain/torrent_codec.h"
 #include "format.h"
@@ -1175,6 +1176,9 @@ void MainWindow::performSearch(const QString& query)
 
     SearchService::Request req;
     req.query = query;
+    req.expandRussian = app_->config() && app_->config()->searchTransliterationEnabled()
+        && SearchService::extractInfoHash(query).isEmpty();
+    const auto expansion = rats::data::sql::expandSearch(query, req.expandRussian);
     req.limit = 50;
     req.sort = sort;
     req.descending = sortData.endsWith("desc");
@@ -1237,8 +1241,15 @@ void MainWindow::performSearch(const QString& query)
                 files["max"] = filters.filesMax;
             msg["files"] = files;
         }
-        app_->transport()->broadcastMessage("searchTorrent", msg);
-        app_->transport()->broadcastMessage("searchFiles", msg);
+        for (qsizetype i = 0; i < expansion.peerQueries.size(); ++i) {
+            const QString& variant = expansion.peerQueries.at(i);
+            if (variant.size() <= 2) continue;
+            msg["query"] = variant;
+            msg["text"] = variant;
+            msg["limit"] = i == 0 ? req.limit : 15;
+            app_->transport()->broadcastMessage("searchTorrent", msg);
+            app_->transport()->broadcastMessage("searchFiles", msg);
+        }
     }
 
     // DHT fallback: an info-hash query (bare hash OR a magnet link) that isn't

@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMetaType>
+#include <QRegularExpression>
 
 namespace rats::data::sql {
 
@@ -73,6 +74,135 @@ QString escapeMatch(const QString& userQuery)
         if (specials.contains(c))
             result += QLatin1Char('\\');
         result += c;
+    }
+    return result;
+}
+
+
+namespace {
+
+bool isRussian(QChar c)
+{
+    const ushort u = c.toLower().unicode();
+    return (u >= 0x0430 && u <= 0x044f) || u == 0x0451;
+}
+
+void appendUnique(QStringList& list, const QString& value)
+{
+    if (!value.trimmed().isEmpty() && !list.contains(value, Qt::CaseInsensitive))
+        list.append(value);
+}
+
+QString foldYo(QString text)
+{
+    text.replace(QChar(0x0451), QChar(0x0435));
+    text.replace(QChar(0x0401), QChar(0x0415));
+    return text;
+}
+
+// At most two additional spellings. Favor the folded form, then single
+// substitutions from right to left; never enumerate combinations.
+QStringList cyrillicVariants(const QString& text, int limit)
+{
+    QStringList variants{ text };
+    const QString folded = foldYo(text);
+    appendUnique(variants, folded);
+    for (qsizetype i = folded.size(); i > 0 && variants.size() < limit; --i) {
+        const QChar c = folded.at(i - 1);
+        if (c.toLower().unicode() != 0x0435) continue;
+        QString alternative = folded;
+        alternative[i - 1] = QChar(c.isUpper() ? 0x0401 : 0x0451);
+        appendUnique(variants, alternative);
+    }
+    return variants;
+}
+
+QString transliterate(const QString& text, int profile)
+{
+    // а..я; ё is outside this range. Three whole-query profiles, not
+    // independent combinations of ambiguous letters.
+    static const char* const base[] = {
+        "a","b","v","g","d","e","zh","z","i","y","k","l","m","n","o","p",
+        "r","s","t","u","f","kh","ts","ch","sh","shch","","y","","e","yu","ya"
+    };
+    QString out;
+    bool russianRun = false;
+    bool emitted = false;
+    for (QChar c : text) {
+        if (!isRussian(c)) {
+            if (russianRun && !emitted) return {};
+            russianRun = emitted = false;
+            out += c;
+            continue;
+        }
+        russianRun = true;
+        const ushort u = c.toLower().unicode();
+        const char* latin = u == 0x0451 ? (profile == 0 ? "yo" : profile == 1 ? "e" : "jo") : base[u - 0x0430];
+        if (profile != 0) {
+            switch (u) {
+            case 0x0439: if (profile == 2) latin = "j"; break;
+            case 0x0445: latin = "h"; break;
+            case 0x0446: latin = "c"; break;
+            case 0x0449: latin = "sch"; break;
+            case 0x044e: if (profile == 2) latin = "ju"; break;
+            case 0x044f: if (profile == 2) latin = "ja"; break;
+            default: break;
+            }
+        }
+        if (*latin) emitted = true;
+        out += QString::fromLatin1(latin);
+    }
+    if (russianRun && !emitted) return {};
+    return out;
+}
+
+QString groupedCyrillic(const QString& query)
+{
+    static const QRegularExpression word(QStringLiteral("[\\p{L}\\p{N}_*]+"));
+    QString result;
+    qsizetype end = 0;
+    auto it = word.globalMatch(query);
+    while (it.hasNext()) {
+        const auto match = it.next();
+        result += escapeMatch(query.mid(end, match.capturedStart() - end));
+        const QStringList variants = cyrillicVariants(match.captured(), 4);
+        QStringList escaped;
+        for (const QString& variant : variants) escaped.append(escapeMatch(variant));
+        result += escaped.size() == 1 ? escaped.first()
+                                      : QStringLiteral("(") + escaped.join(QStringLiteral(" | ")) + QStringLiteral(")");
+        end = match.capturedEnd();
+    }
+    result += escapeMatch(query.mid(end));
+    return result;
+}
+
+} // namespace
+
+SearchExpansion expandSearch(const QString& query, bool enabled)
+{
+    SearchExpansion result;
+    result.peerQueries.append(query);
+    // Bound generated expression length, leave hash/magnet and non-Russian
+    // searches exactly on the legacy path.
+    if (!enabled || query.size() > 512 || query.trimmed().startsWith(QStringLiteral("magnet:"), Qt::CaseInsensitive))
+        return result;
+    bool russian = false;
+    for (QChar c : query) if (isRussian(c)) { russian = true; break; }
+    if (!russian) return result;
+
+    result.peerQueries = cyrillicVariants(query, 3);
+    const QString original = escapeMatch(query);
+    QStringList branches{ groupedCyrillic(query) };
+    for (int profile = 0; profile < 3; ++profile) {
+        const QString latin = transliterate(query, profile);
+        if (latin.isEmpty()) continue;
+        appendUnique(result.peerQueries, latin);
+        appendUnique(branches, escapeMatch(latin));
+    }
+    if (branches.size() > 1 || branches.first() != original) {
+        for (QString& branch : branches)
+            branch = QStringLiteral("(") + branch + QStringLiteral(")");
+        result.matchExpression = branches.join(QStringLiteral(" | "));
     }
     return result;
 }
