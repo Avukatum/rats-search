@@ -4,6 +4,7 @@
 #include "domain/torrent.h"
 #include "common/crawler_limits.h"
 #include "common/crawler_diagnostics.h"
+#include "common/retry_history.h"
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -136,7 +137,9 @@ private:
     std::set<QString> pendingHashes_;
     std::set<QString> recentHashes_;
     std::deque<QString> recentOrder_;
-    std::map<QString, std::chrono::steady_clock::time_point> retryAfter_;
+    common::RetryHistory<QString> retryHistory_;
+    struct RetryStats { quint64 started = 0, ok = 0, failed = 0, cancelled = 0, fetchMs = 0, failedMs = 0; };
+    std::array<std::array<RetryStats, 6>, SourceCount> retryStats_{};
     // Bounded observation epoch, including duplicates/known hashes before admission.
     std::map<QString, unsigned> observed_;
     quint64 observationEpoch_ = 0;

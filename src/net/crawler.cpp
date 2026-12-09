@@ -351,6 +351,20 @@ void Crawler::reportDiagnostics(bool modeOnly)
                     << "ok=" << modeCarryOk_[i] << "failed=" << modeCarryFailed_[i];
     }
     if (modeOnly) return;
+    retryHistory_.prune(std::chrono::steady_clock::now());
+    qInfo() << "Crawler retry history" << "size=" << retryHistory_.size()
+            << "expired=" << retryHistory_.expired() << "evicted=" << retryHistory_.evicted()
+            << "active=" << activeFetches_ << "pending=" << pendingHashes_.size()
+            << "policy=2/5/15/90min";
+    for (int i = 0; i < SourceCount; ++i) {
+        for (unsigned j = 0; j < retryStats_[i].size(); ++j) {
+            const auto& r = retryStats_[i][j];
+            qInfo() << "Crawler retry stats" << sourceName(static_cast<Source>(i))
+                    << "attempt=" << j+1 << "started=" << r.started << "ok=" << r.ok
+                    << "failed=" << r.failed << "cancelled=" << r.cancelled
+                    << "fetchMs=" << r.fetchMs << "failedMs=" << r.failedMs;
+        }
+    }
     report("minute", minuteBaseline_, minuteUnique_, minuteLoad_);
     report("hour", hourBaseline_, hourUnique_, hourLoad_);
     report("session", Counters{}, sessionUnique_, common::CrawlerLoad{});
@@ -458,10 +472,9 @@ void Crawler::onDiscovery(Source source, const std::array<uint8_t, 20>& infoHash
     if (queues_[source].size() >= limit) {
         ++s.skipped;
         count(source, QueueFull);
-        const auto retry = retryAfter_.find(hashHex);
         if (recentHashes_.count(hashHex)) count(source, FullRecent);
         else if (pendingHashes_.count(hashHex)) count(source, FullPending);
-        else if (retry != retryAfter_.end() && std::chrono::steady_clock::now() < retry->second)
+        else if (retryHistory_.blocked(hashHex, std::chrono::steady_clock::now()))
             count(source, FullCooldown);
         else {
             count(source, FullCandidate);
@@ -478,10 +491,7 @@ void Crawler::onDiscovery(Source source, const std::array<uint8_t, 20>& infoHash
     }
     if (recentHashes_.count(hashHex)) { ++s.skipped; count(source, RecentSuccess); return; }
     const auto now = std::chrono::steady_clock::now();
-    if (auto it = retryAfter_.find(hashHex); it != retryAfter_.end()) {
-        if (now < it->second) { ++s.skipped; count(source, Cooldown); return; }
-        retryAfter_.erase(it);
-    }
+    if (retryHistory_.blocked(hashHex, now)) { ++s.skipped; count(source, Cooldown); return; }
 
     // An announce with a real peer can upgrade a waiting indirect request.
     // In-flight requests must not be duplicated.
@@ -544,21 +554,30 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
     const quint64 startedEpoch = modeEpoch_;
     const auto waitMs = std::chrono::duration_cast<std::chrono::milliseconds>(startedAt - request.queuedAt).count();
     const auto hash = request.infoHash;
+    const unsigned attempt = retryHistory_.failures(hash, startedAt) + 1;
+    const unsigned retryBucket = attempt >= 6 ? 5 : attempt - 1;
+    ++retryStats_[source][retryBucket].started;
     const QString peerIp = source == Announce ? request.ip : QString{};
     const uint16_t peerPort = source == Announce ? request.port : 0;
     if (bep33Enabled_) transport_->prepareDhtCounts(hash);
 
-    auto onResult = [this, hash, peerIp, peerPort, source, startedAt, waitMs, startedEpoch, timeoutMs](
+    auto onResult = [this, hash, peerIp, peerPort, source, startedAt, waitMs, startedEpoch, timeoutMs, attempt, retryBucket](
         const librats::bittorrent::TorrentInfo& info, bool success, const std::string& error) {
         const bool ok = success && info.is_valid();
         const auto fetchMs = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - startedAt).count();
         qInfo() << "Crawler metadata result" << sourceName(source) << hash
                 << (ok ? "ok" : "failed") << "waitMs" << static_cast<qint64>(waitMs)
-                << "fetchMs" << static_cast<qint64>(fetchMs) << "timeoutMs" << timeoutMs;
+                << "fetchMs" << static_cast<qint64>(fetchMs) << "timeoutMs" << timeoutMs << "attempt" << attempt;
+        const bool cancelled = !ok && (error == "shutting down" || error == "bittorrent not running" || error == "invalid info hash");
         if (!ok) qInfo() << "Failed to get metadata for" << hash << ":" << QString::fromStdString(error);
         const domain::Torrent torrent = ok ? toDomainTorrent(hash, info, peerIp, int(peerPort)) : domain::Torrent{};
-        QMetaObject::invokeMethod(this, [this, source, hash, ok, torrent, startedEpoch] {
+        QMetaObject::invokeMethod(this, [this, source, hash, ok, torrent, startedEpoch, retryBucket, fetchMs, cancelled] {
+            auto& retry = retryStats_[source][retryBucket];
+            retry.fetchMs += static_cast<quint64>(fetchMs);
+            if (ok) ++retry.ok;
+            else if (cancelled) ++retry.cancelled;
+            else { ++retry.failed; retry.failedMs += static_cast<quint64>(fetchMs); }
             accountLoad();
             if (modeOpen_ && startedEpoch != modeEpoch_) {
                 ++(ok ? modeCarryOk_[source] : modeCarryFailed_[source]);
@@ -571,6 +590,7 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
             activeHashes_.erase(hash);
             pendingHashes_.erase(hash);
             if (ok) {
+                retryHistory_.success(hash);
                 ++stats_[source].ok;
                 count(source, Ok);
                 if (recentHashes_.insert(hash).second) recentOrder_.push_back(hash);
@@ -582,14 +602,7 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
             } else {
                 ++stats_[source].failed;
                 count(source, Failed);
-                const auto now = std::chrono::steady_clock::now();
-                if (retryAfter_.size() >= MAX_RECENT_HASHES) {
-                    for (auto it = retryAfter_.begin(); it != retryAfter_.end();) {
-                        if (it->second <= now) it = retryAfter_.erase(it); else ++it;
-                    }
-                    if (retryAfter_.size() >= MAX_RECENT_HASHES) retryAfter_.erase(retryAfter_.begin());
-                }
-                retryAfter_[hash] = now + std::chrono::seconds(120);
+                if (!cancelled) retryHistory_.fail(hash, std::chrono::steady_clock::now());
             }
         }, Qt::QueuedConnection);
     };
