@@ -5,6 +5,8 @@
 #include "net/scrape_queue.h"
 
 #include <QCache>
+#include <QHash>
+#include <QSet>
 #include <QJsonObject>
 #include <chrono>
 #include <QObject>
@@ -56,8 +58,10 @@ public:
     void applyRecentInfo(domain::Torrent& torrent) const;
     // Apply a recent result to a remote search hit even if no local row exists.
     void applyRecentCounts(domain::Torrent& torrent) const;
+    QSet<QString> activeChecks() const;
 
 signals:
+    void refreshStateChanged(const QString& hash, bool active);
     // A website-info scrape for `hash` ended, found or not. Anything it found is
     // already in the repository (and announced by its torrentUpdated) by then.
     void infoChecked(const QString& hash);
@@ -77,6 +81,9 @@ private slots:
     void onInfoScraped(const QString& hash, const QJsonObject& info);
 
 private:
+    void setActivePart(const QString& hash, unsigned part, bool active);
+    QHash<QString, unsigned> activeParts_;
+    bool stopping_ = false;
     struct RecentCounts {
         int seeders = -1;
         int leechers = -1;

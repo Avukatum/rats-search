@@ -11,8 +11,19 @@
 #include <QThreadPool>
 
 #include <atomic>
+#include <array>
+#include <memory>
+#include <QMutex>
+#include <QTimer>
 
 namespace rats::net {
+
+inline constexpr int kPublicTrackerCount = 9;
+struct TrackerObservation {
+    bool valid = false;
+    int seeders = -1, leechers = -1;
+};
+using TrackerObservations = std::array<TrackerObservation, kPublicTrackerCount>;
 
 // Announces to UDP/HTTP BitTorrent trackers to read a torrent's swarm counts
 // (seeders / leechers / completed). Not to be confused with TrackerSiteScraper,
@@ -33,7 +44,7 @@ public:
     ~SwarmScraper() override;
 
     void setDhtTransport(P2PTransport* transport) { dhtTransport_ = transport; }
-    void setTrackerChecksEnabled(bool enabled) { trackerChecksEnabled_ = enabled; }
+    void setTrackerChecksEnabled(bool enabled);
     void setBep33Enabled(bool enabled) { bep33Enabled_ = enabled; }
 
     // Request a scrape of the built-in tracker list for a torrent. `infoHash`
@@ -57,6 +68,7 @@ public:
     static constexpr int kMaxQueued = 500; // background backlog, oldest dropped
 
 signals:
+    void started(const QString& infoHash);
     // Emitted once, on success, with the best swarm counts seen across the
     // torrent's trackers. Not emitted when every tracker fails.
     void scraped(const QString& infoHash, int seeders, int leechers, int completed);
@@ -69,7 +81,17 @@ private:
     void startScrape(const QString& infoHash);
 
     // Free the hash's slot, emit its result and launch whatever was waiting.
-    void onScrapeFinished(const QString& infoHash, bool success, int seeders, int leechers, int completed);
+    void onScrapeFinished(const QString& infoHash, bool success, int seeders, int leechers, int completed,
+                          std::shared_ptr<const TrackerObservations> observations = {});
+    void reportTrackerStats(const char* phase);
+    struct TrackerStats {
+        quint64 attempted = 0, valid = 0, nonzero = 0, zero = 0, unknown = 0,
+            cancelled = 0, noResponse = 0, connectFailed = 0, otherError = 0, latencyMs = 0,
+            comparedOthers = 0, uniqueHigher = 0, comparedBep33 = 0, higherBep33 = 0;
+    };
+    QMutex trackerStatsMutex_;
+    std::array<TrackerStats, kPublicTrackerCount> trackerStats_{};
+    QTimer* trackerStatsTimer_ = nullptr;
 
     static constexpr int kInfoHashHexLength = 40; // 20-byte hash as hex
     static constexpr int kMaxPoolThreads = 16; // announce worker threads

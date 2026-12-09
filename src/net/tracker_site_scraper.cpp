@@ -91,6 +91,7 @@ void TrackerSiteScraper::startScrape(const QString& infoHash)
     PendingScrape pending;
     pending.pendingCount = static_cast<int>(kStrategies.size());
     pendingScrapes_.insert(infoHash, pending);
+    emit started(infoHash);
 
     qInfo() << "TrackerSiteScraper: Scraping tracker info for" << infoHash.left(16);
 

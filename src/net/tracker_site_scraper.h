@@ -70,6 +70,7 @@ public:
     static constexpr int kMaxQueued = 200; // background backlog, oldest dropped
 
 signals:
+    void started(const QString& infoHash);
     // Emitted once all strategies for `infoHash` have finished AND at least one
     // tracker yielded data. `info` carries only the freshly scraped keys; the
     // listener is responsible for merging them into the stored torrent.

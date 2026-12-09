@@ -65,6 +65,7 @@ struct AnnounceResult {
 struct ScrapeState {
     QMutex mutex;
     AnnounceResult best;
+    std::shared_ptr<TrackerObservations> observations = std::make_shared<TrackerObservations>();
     std::atomic<int> remaining { 0 };
 };
 
@@ -114,6 +115,11 @@ SwarmScraper::SwarmScraper(QObject* parent)
     // The tasks are blocking UDP announces (I/O-bound, not CPU-bound), so a cap
     // above the core count is fine; it just bounds how many sockets wait at once.
     threadPool_.setMaxThreadCount(kMaxPoolThreads);
+    Q_ASSERT(kDefaultTrackers.size() == kPublicTrackerCount);
+    trackerStatsTimer_ = new QTimer(this);
+    trackerStatsTimer_->setInterval(5 * 60 * 1000);
+    connect(trackerStatsTimer_, &QTimer::timeout, this, [this] { reportTrackerStats("periodic"); });
+    if (trackerChecksEnabled_) trackerStatsTimer_->start();
 }
 
 SwarmScraper::~SwarmScraper()
@@ -121,9 +127,49 @@ SwarmScraper::~SwarmScraper()
     stop();
 }
 
+void SwarmScraper::setTrackerChecksEnabled(bool enabled)
+{
+    if (stopping_.load() || trackerChecksEnabled_ == enabled) return;
+    if (!enabled) reportTrackerStats("disabled");
+    trackerChecksEnabled_ = enabled;
+    if (enabled) {
+        reportTrackerStats("enabled");
+        trackerStatsTimer_->start();
+    } else trackerStatsTimer_->stop();
+}
+
+void SwarmScraper::reportTrackerStats(const char* phase)
+{
+    std::array<TrackerStats, kPublicTrackerCount> snapshot;
+    {
+        QMutexLocker lock(&trackerStatsMutex_);
+        snapshot = trackerStats_;
+    }
+    for (int i = 0; i < kDefaultTrackers.size(); ++i) {
+        const auto& s = snapshot[i];
+        if (!s.attempted) continue;
+        const auto completed = s.valid + s.noResponse + s.connectFailed + s.otherError;
+        const auto percent = [](quint64 n, quint64 d) {
+            return d ? QString::number(100.0 * double(n) / double(d), 'f', 2) : QStringLiteral("unknown");
+        };
+        qInfo().noquote() << "Public tracker stats phase=" << phase << "scope=process method=announce"
+            << kDefaultTrackers.at(i) << "attemptedChecks=" << s.attempted
+            << "finishedNonCancelled=" << completed << "valid=" << s.valid << "nonzero=" << s.nonzero
+            << "zero=" << s.zero << "unknownCounts=" << s.unknown << "noResponse=" << s.noResponse
+            << "connectFailed=" << s.connectFailed << "otherError=" << s.otherError
+            << "cancelled=" << s.cancelled << "inFlight=" << (s.attempted-completed-s.cancelled)
+            << "latencySumMs=" << s.latencyMs << "validPct=" << percent(s.valid, completed)
+            << "nonzeroPctOfValid=" << percent(s.nonzero, s.valid)
+            << "coveragePct=" << percent(s.nonzero, completed) << "completedKnown=0"
+            << "comparedOthers=" << s.comparedOthers << "uniqueHigher=" << s.uniqueHigher
+            << "comparedBep33=" << s.comparedBep33 << "higherBep33=" << s.higherBep33;
+    }
+}
+
 void SwarmScraper::stop()
 {
-    stopping_.store(true);
+    if (stopping_.exchange(true)) return;
+    trackerStatsTimer_->stop();
     queue_.clear();
     dhtPending_.clear();
     // Drop tasks that have not started yet, then wait for the running announces to
@@ -132,6 +178,7 @@ void SwarmScraper::stop()
     // remaining tracker. Waiting here guarantees no pool task outlives `this`.
     threadPool_.clear();
     threadPool_.waitForDone();
+    reportTrackerStats("final");
 }
 
 // ============================================================================
@@ -182,6 +229,7 @@ void SwarmScraper::startDhtScrape(const QString& infoHash)
 
 void SwarmScraper::startScrape(const QString& infoHash)
 {
+    emit started(infoHash);
     // All indexed hashes and interactive requests share the original queue.
     // The DHT client reuses metadata samples / active traversals when possible.
     startDhtScrape(infoHash);
@@ -203,16 +251,37 @@ void SwarmScraper::startScrape(const QString& infoHash)
     auto state = std::make_shared<ScrapeState>();
     state->remaining.store(static_cast<int>(kDefaultTrackers.size()));
 
-    for (const QString& trackerUrl : kDefaultTrackers) {
-        const std::string url = trackerUrl.toStdString();
-        threadPool_.start([this, infoHash, state, url, hashStd, timeout]() {
+    for (int tracker = 0; tracker < kDefaultTrackers.size(); ++tracker) {
+        const std::string url = kDefaultTrackers.at(tracker).toStdString();
+        threadPool_.start([this, infoHash, state, url, hashStd, timeout, tracker]() {
             // Skip the (blocking) announce entirely once shutdown starts, so a
             // stop() drains the pool promptly instead of firing every tracker.
             // The cancel predicate also aborts an announce already in progress
             // within ~one poll slice, so waitForDone() in stop() returns fast.
             if (!stopping_.load()) {
+                {
+                    QMutexLocker lock(&trackerStatsMutex_);
+                    ++trackerStats_[tracker].attempted;
+                }
+                const auto startedAt = std::chrono::steady_clock::now();
                 AnnounceResult one = announceOne(url, hashStd, timeout, [this] { return stopping_.load(); });
+                {
+                    QMutexLocker lock(&trackerStatsMutex_);
+                    auto& s = trackerStats_[tracker];
+                    s.latencyMs += static_cast<quint64>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now()-startedAt).count());
+                    if (one.success) {
+                        ++s.valid;
+                        if (one.seeders > 0 || one.leechers > 0) ++s.nonzero;
+                        else if (one.seeders == 0 && one.leechers == 0) ++s.zero;
+                        else ++s.unknown;
+                    } else if (one.error == QStringLiteral("cancelled")) ++s.cancelled;
+                    else if (one.error == QStringLiteral("no response")) ++s.noResponse;
+                    else if (one.error == QStringLiteral("connect failed")) ++s.connectFailed;
+                    else ++s.otherError;
+                }
                 if (one.success) {
+                    (*state->observations)[tracker] = {true, one.seeders, one.leechers};
                     QMutexLocker locker(&state->mutex);
                     state->best.success = true;
                     state->best.seeders = std::max(state->best.seeders, one.seeders);
@@ -226,6 +295,31 @@ void SwarmScraper::startScrape(const QString& infoHash)
                 return;
             }
 
+            // The acq_rel countdown publishes each worker's distinct observation.
+            // Compare only valid, comparable counters; one hash contributes at
+            // most once per tracker, ties do not earn a unique maximum.
+            {
+                QMutexLocker lock(&trackerStatsMutex_);
+                const auto& observations = *state->observations;
+                for (int i=0; i<kPublicTrackerCount; ++i) {
+                    const auto& one = observations[i];
+                    if (!one.valid) continue;
+                    int otherSeeds = -1, otherLeeches = -1;
+                    for (int j=0; j<kPublicTrackerCount; ++j) {
+                        if (i == j || !observations[j].valid) continue;
+                        otherSeeds = std::max(otherSeeds, observations[j].seeders);
+                        otherLeeches = std::max(otherLeeches, observations[j].leechers);
+                    }
+                    const bool comparable = (one.seeders >= 0 && otherSeeds >= 0)
+                                         || (one.leechers >= 0 && otherLeeches >= 0);
+                    if (comparable) {
+                        ++trackerStats_[i].comparedOthers;
+                        if ((otherSeeds >= 0 && one.seeders > otherSeeds)
+                            || (otherLeeches >= 0 && one.leechers > otherLeeches))
+                            ++trackerStats_[i].uniqueHigher;
+                    }
+                }
+            }
             AnnounceResult best;
             {
                 QMutexLocker locker(&state->mutex);
@@ -233,15 +327,16 @@ void SwarmScraper::startScrape(const QString& infoHash)
             }
             QMetaObject::invokeMethod(
                 this,
-                [this, infoHash, best]() {
-                    onScrapeFinished(infoHash, best.success, best.seeders, best.leechers, best.completed);
+                [this, infoHash, best, observations = state->observations]() {
+                    onScrapeFinished(infoHash, best.success, best.seeders, best.leechers, best.completed, observations);
                 },
                 Qt::QueuedConnection);
         });
     }
 }
 
-void SwarmScraper::onScrapeFinished(const QString& infoHash, bool success, int seeders, int leechers, int completed)
+void SwarmScraper::onScrapeFinished(const QString& infoHash, bool success, int seeders, int leechers, int completed,
+                                  std::shared_ptr<const TrackerObservations> observations)
 {
     if (stopping_.load())
         return;
@@ -258,6 +353,20 @@ void SwarmScraper::onScrapeFinished(const QString& infoHash, bool success, int s
                 const auto counts = it->future.get();
                 qInfo() << "BEP33:" << infoHash << "responses" << counts.responses
                         << "seeders" << counts.seeders << "leechers" << counts.leechers;
+                if (observations && bep33Enabled_ && counts.responses > 0) {
+                    QMutexLocker lock(&trackerStatsMutex_);
+                    for (int i=0; i<kPublicTrackerCount; ++i) {
+                        const auto& one = (*observations)[i];
+                        if (!one.valid) continue;
+                        const bool comparable = (counts.seeders >= 0 && one.seeders >= 0)
+                                             || (counts.leechers >= 0 && one.leechers >= 0);
+                        if (!comparable) continue;
+                        ++trackerStats_[i].comparedBep33;
+                        if ((counts.seeders >= 0 && one.seeders > counts.seeders)
+                            || (counts.leechers >= 0 && one.leechers > counts.leechers))
+                            ++trackerStats_[i].higherBep33;
+                    }
+                }
                 if (bep33Enabled_ && (counts.seeders >= 0 || counts.leechers >= 0)) {
                     if (!success) {
                         seeders = leechers = completed = -1;
@@ -270,8 +379,8 @@ void SwarmScraper::onScrapeFinished(const QString& infoHash, bool success, int s
                 qInfo() << "BEP33: lookup ended without result" << infoHash;
             }
         } else {
-            QTimer::singleShot(200, this, [this, infoHash, success, seeders, leechers, completed] {
-                onScrapeFinished(infoHash, success, seeders, leechers, completed);
+            QTimer::singleShot(200, this, [this, infoHash, success, seeders, leechers, completed, observations] {
+                onScrapeFinished(infoHash, success, seeders, leechers, completed, observations);
             });
             return;
         }

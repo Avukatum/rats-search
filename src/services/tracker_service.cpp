@@ -10,11 +10,37 @@ TrackerService::TrackerService(net::SwarmScraper* swarmScraper, net::TrackerSite
     data::TorrentRepository* repository, QObject* parent)
     : QObject(parent), swarmScraper_(swarmScraper), siteScraper_(siteScraper), repository_(repository)
 {
+    connect(swarmScraper_, &net::SwarmScraper::started, this,
+        [this](const QString& hash) { setActivePart(hash, 1, true); });
+    connect(siteScraper_, &net::TrackerSiteScraper::started, this,
+        [this](const QString& hash) { setActivePart(hash, 2, true); });
+    connect(swarmScraper_, &net::SwarmScraper::finished, this,
+        [this](const QString& hash, bool) { setActivePart(hash, 1, false); });
+    connect(siteScraper_, &net::TrackerSiteScraper::resultFinished, this,
+        [this](const QString& hash, bool) { setActivePart(hash, 2, false); });
     connect(swarmScraper_, &net::SwarmScraper::scraped, this, &TrackerService::onCountsScraped);
     connect(siteScraper_, &net::TrackerSiteScraper::scraped, this, &TrackerService::onInfoScraped);
     connect(siteScraper_, &net::TrackerSiteScraper::finished, this, &TrackerService::infoChecked);
     connect(swarmScraper_, &net::SwarmScraper::finished, this, &TrackerService::countsChecked);
     connect(siteScraper_, &net::TrackerSiteScraper::resultFinished, this, &TrackerService::infoResultChecked);
+}
+
+void TrackerService::setActivePart(const QString& hash, unsigned part, bool active)
+{
+    if (stopping_) return;
+    const auto key = hash.toLower();
+    const unsigned before = activeParts_.value(key);
+    const unsigned after = active ? before | part : before & ~part;
+    if (after) activeParts_.insert(key, after);
+    else activeParts_.remove(key);
+    if (bool(before) != bool(after)) emit refreshStateChanged(key, bool(after));
+}
+
+QSet<QString> TrackerService::activeChecks() const
+{
+    QSet<QString> result;
+    for (auto it = activeParts_.cbegin(); it != activeParts_.cend(); ++it) result.insert(it.key());
+    return result;
 }
 
 void TrackerService::setCountScrapingEnabled(bool enabled)
@@ -38,6 +64,10 @@ void TrackerService::stop()
 {
     // Stop forwarding first so a late torrentIndexed / API call issues nothing,
     // then drain the scrapers (blocking announces / in-flight HTTP).
+    stopping_ = true;
+    const auto active = activeChecks();
+    activeParts_.clear();
+    for (const auto& hash : active) emit refreshStateChanged(hash, false);
     countEnabled_ = false;
     bep33Enabled_ = false;
     infoEnabled_ = false;
