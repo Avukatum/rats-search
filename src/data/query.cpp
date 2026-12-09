@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QMetaType>
 #include <QRegularExpression>
+#include <utility>
 
 namespace rats::data::sql {
 
@@ -156,6 +157,87 @@ QString transliterate(const QString& text, int profile)
     return out;
 }
 
+// Keep the original three profiles for the wire-compatible P2P expansion.
+// Locally, alternatives may combine across letters of the same word.
+constexpr qsizetype kLatinVariantsPerWord = 32;
+constexpr qsizetype kLatinVariantsPerQuery = 128;
+constexpr qsizetype kLatinMatchBudget = 8192;
+
+QStringList latinLetters(QChar c)
+{
+    if (!isRussian(c)) return {QString(c)};
+    switch (c.toLower().unicode()) {
+    case 0x0451: return {"yo", "e", "jo"};
+    case 0x0436: return {"zh", "j"};
+    case 0x0439: return {"y", "j", "i"};
+    case 0x0445: return {"kh", "h"};
+    case 0x0446: return {"ts", "c"};
+    case 0x0449: return {"shch", "sch"};
+    case 0x044e: return {"yu", "ju", "iu"};
+    case 0x044f: return {"ya", "ja", "ia"};
+    default: return {transliterate(QString(c), 0)};
+    }
+}
+
+QStringList latinWordVariants(const QString& word)
+{
+    // Do not turn a run made solely of hard/soft signs into a wildcard or
+    // silently drop a whole search term. The legacy branch rejects such runs.
+    if (transliterate(word, 0).isEmpty()) return {};
+    QStringList result;
+    for (int p = 0; p < 3; ++p) appendUnique(result, transliterate(word, p));
+    QStringList partial{QString()};
+    for (QChar c : word) {
+        const auto letters = latinLetters(c);
+        QStringList next;
+        for (const auto& prefix : partial) {
+            for (const auto& letter : letters) {
+                const auto variant = prefix + letter;
+                if (!next.contains(variant, Qt::CaseInsensitive)) next.append(variant);
+                if (next.size() >= kLatinVariantsPerWord) break;
+            }
+            if (next.size() >= kLatinVariantsPerWord) break;
+        }
+        partial = std::move(next);
+    }
+    for (const auto& variant : partial) {
+        if (result.size() >= kLatinVariantsPerWord) break;
+        appendUnique(result, variant);
+    }
+    return result;
+}
+
+QString groupedLatin(const QString& query)
+{
+    static const QRegularExpression word(QStringLiteral("[\\p{L}\\p{N}_*]+"));
+    QString result;
+    qsizetype end = 0, alternatives = 0;
+    auto it = word.globalMatch(query);
+    while (it.hasNext()) {
+        const auto match = it.next();
+        result += escapeMatch(query.mid(end, match.capturedStart() - end));
+        const auto token = match.captured();
+        bool russian = false;
+        for (QChar c : token) if (isRussian(c)) { russian = true; break; }
+        if (!russian) {
+            result += escapeMatch(token);
+        } else {
+            const auto variants = latinWordVariants(token);
+            if (variants.isEmpty()) return {};
+            alternatives += variants.size();
+            if (alternatives > kLatinVariantsPerQuery) return {};
+            QStringList escaped;
+            for (const auto& variant : variants) escaped.append(escapeMatch(variant));
+            result += escaped.size() == 1 ? escaped.first()
+                : QStringLiteral("(") + escaped.join(QStringLiteral(" | ")) + QStringLiteral(")");
+        }
+        if (result.size() > kLatinMatchBudget) return {};
+        end = match.capturedEnd();
+    }
+    result += escapeMatch(query.mid(end));
+    return result.size() <= kLatinMatchBudget ? result : QString();
+}
+
 QString groupedCyrillic(const QString& query)
 {
     static const QRegularExpression word(QStringLiteral("[\\p{L}\\p{N}_*]+"));
@@ -199,6 +281,13 @@ SearchExpansion expandSearch(const QString& query, bool enabled)
         appendUnique(result.peerQueries, latin);
         appendUnique(branches, escapeMatch(latin));
     }
+    const auto combinedLatin = groupedLatin(query);
+    // Keep the existing whole-query branches, including punctuation semantics;
+    // if the budget is exceeded, only the legacy expansion is used.
+    qsizetype existingLength = 0;
+    for (const auto& branch : branches) existingLength += branch.size() + 5;
+    if (!combinedLatin.isEmpty() && existingLength + combinedLatin.size() + 5 <= kLatinMatchBudget)
+        appendUnique(branches, combinedLatin);
     if (branches.size() > 1 || branches.first() != original) {
         for (QString& branch : branches)
             branch = QStringLiteral("(") + branch + QStringLiteral(")");
