@@ -468,7 +468,7 @@ void MainWindow::setupMenuBar()
 
     QAction* quitAction = fileMenu->addAction(tr("&Quit"));
     quitAction->setShortcut(QKeySequence::Quit);
-    connect(quitAction, &QAction::triggered, this, &QMainWindow::close);
+    connect(quitAction, &QAction::triggered, this, &MainWindow::requestQuit);
 
     QMenu* helpMenu = menuBar()->addMenu(tr("&Help"));
 
@@ -1329,6 +1329,16 @@ void MainWindow::updateStatusBar()
     }
 }
 
+void MainWindow::requestQuit()
+{
+    // Menu, its keyboard shortcut and tray Quit are explicit exit requests.
+    // Reuse closeEvent's confirmation and settings persistence, but never hide
+    // to the tray. Restore the flag even if the user cancels the confirmation.
+    QScopedValueRollback<bool> explicitQuit(explicitQuitRequested_, true);
+    if (close())
+        QApplication::quit();
+}
+
 void MainWindow::closeEvent(QCloseEvent* event)
 {
     rats::app::ConfigStore* config = app_ ? app_->config() : nullptr;
@@ -1345,7 +1355,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
 
     // Hide to tray instead of closing if enabled.
     bool closeToTray = config ? config->trayOnClose() : false;
-    if (!forceTrayQuit_ && closeToTray && trayIcon && trayIcon->isVisible()) {
+    if (!explicitQuitRequested_ && closeToTray && trayIcon && trayIcon->isVisible()) {
         hide();
         if (!trayNotificationShown_) {
             trayIcon->showMessage(tr("Rats Search"), tr("Application is still running in the system tray."),
@@ -2628,10 +2638,7 @@ void MainWindow::setupSystemTray()
     trayMenu->addSeparator();
 
     QAction* quitAction = trayMenu->addAction(tr("Quit"));
-    connect(quitAction, &QAction::triggered, [this]() {
-        QScopedValueRollback<bool> forceQuit(forceTrayQuit_, true);
-        close();
-    });
+    connect(quitAction, &QAction::triggered, this, &MainWindow::requestQuit);
 
     trayIcon->setContextMenu(trayMenu);
     connect(trayIcon, &QSystemTrayIcon::activated, this, &MainWindow::onTrayIconActivated);

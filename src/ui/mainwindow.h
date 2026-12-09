@@ -88,6 +88,7 @@ private slots:
     void showTorrentContextMenu(const QPoint& pos);
     void onTrayIconActivated(QSystemTrayIcon::ActivationReason reason);
     void toggleWindowVisibility();
+    void requestQuit();
 
     // Torrent management slots
     void addTorrentFile(); // Add .torrent file to search index
@@ -298,7 +299,7 @@ private:
     QSystemTrayIcon* trayIcon = nullptr;
     QMenu* trayMenu = nullptr;
     bool trayNotificationShown_ = false;
-    bool forceTrayQuit_ = false; // Scoped to the explicit tray Quit action.
+    bool explicitQuitRequested_ = false; // Scoped to menu/shortcut/tray Quit.
 
     // Set once the user has committed to installing an update. While true,
     // closeEvent() shuts the app down unconditionally — no tray-hide, no
