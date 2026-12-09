@@ -134,7 +134,7 @@ private:
     void connectServiceSignals(); // transport / repository / indexing / peers
     void connectPeerSignals(); // remote P2P results streamed into the UI
     void addPeerSearchResults(const QJsonArray& torrents, bool fileMatch);
-    void performSearch(const QString& query);
+    void performSearch(const QString& query, bool allowNetwork = true);
     void applySearchSort();
 
     // Size / file-count ranges from the "Filters" popup. 0 is "no bound" on

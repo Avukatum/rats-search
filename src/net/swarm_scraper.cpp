@@ -56,6 +56,7 @@ struct AnnounceResult {
     int completed = -1;
     bool success = false;
     QString error;
+    bt::TrackerFailure failure = bt::TrackerFailure::Unknown;
 };
 
 // Shared state for one hash's parallel tracker announces. Each tracker runs as
@@ -98,6 +99,7 @@ AnnounceResult announceOne(
         result.completed = -1; // not reported by an announce
     } else {
         result.error = QString::fromStdString(resp.failure_reason);
+        result.failure = resp.failure;
     }
     return result;
 }
@@ -171,7 +173,14 @@ void SwarmScraper::reportTrackerStats(const char* phase)
             << "cooldownEnter2m=" << cd.entered[0] << "cooldownEnter5m=" << cd.entered[1]
             << "cooldownEnter15m=" << cd.entered[2] << "cooldownEnter90m=" << cd.entered[3]
             << "probeAttempts=" << cd.probeAttempts << "probeSuccess=" << cd.probeSuccess
-            << "probeFailure=" << cd.probeFailure << "probeCancelled=" << cd.probeCancelled;
+            << "probeFailure=" << cd.probeFailure << "probeCancelled=" << cd.probeCancelled
+            << "configDisabled=" << cd.configDisabled
+            << "failureUnknown=" << s.failureKinds[0] << "failureCancelled=" << s.failureKinds[1]
+            << "failureConfiguration=" << s.failureKinds[2] << "failureLocalSocket=" << s.failureKinds[3]
+            << "dnsFailure=" << s.failureKinds[4] << "sendFailure=" << s.failureKinds[5]
+            << "receiveFailure=" << s.failureKinds[6] << "connectNoDatagram=" << s.failureKinds[7]
+            << "announceNoDatagram=" << s.failureKinds[8] << "connectProtocol=" << s.failureKinds[9]
+            << "announceProtocol=" << s.failureKinds[10] << "trackerRefused=" << s.failureKinds[11];
     }
 }
 
@@ -280,10 +289,12 @@ void SwarmScraper::startScrape(const QString& infoHash)
                     QMutexLocker lock(&trackerStatsMutex_);
                     auto& s = trackerStats_[tracker];
                     using O = TrackerCooldown::Outcome;
-                    const bool neutral = one.error == QStringLiteral("cancelled") || one.error == QStringLiteral("socket")
-                        || one.error == QStringLiteral("Invalid hash") || one.error == QStringLiteral("bad udp url")
-                        || one.error == QStringLiteral("bad udp port");
-                    trackerCooldown_[tracker].complete(ticket, one.success ? O::Valid : neutral ? O::Neutral : O::Failure,
+                    using F = bt::TrackerFailure;
+                    const bool cancelled = one.failure==F::Cancelled || one.error==QStringLiteral("cancelled");
+                    const bool neutral = cancelled || one.failure==F::LocalSocket || one.error==QStringLiteral("Invalid hash");
+                    if (!one.success) ++s.failureKinds[static_cast<std::size_t>(one.failure)];
+                    trackerCooldown_[tracker].complete(ticket, one.success ? O::Valid :
+                        one.failure==F::Configuration ? O::Configuration : neutral ? O::Neutral : O::Failure,
                         TrackerCooldown::Clock::now());
                     s.latencyMs += static_cast<quint64>(std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now()-startedAt).count());
@@ -292,7 +303,7 @@ void SwarmScraper::startScrape(const QString& infoHash)
                         if (one.seeders > 0 || one.leechers > 0) ++s.nonzero;
                         else if (one.seeders == 0 && one.leechers == 0) ++s.zero;
                         else ++s.unknown;
-                    } else if (one.error == QStringLiteral("cancelled")) ++s.cancelled;
+                    } else if (cancelled) ++s.cancelled;
                     else if (one.error == QStringLiteral("no response")) ++s.noResponse;
                     else if (one.error == QStringLiteral("connect failed")) ++s.connectFailed;
                     else ++s.otherError;

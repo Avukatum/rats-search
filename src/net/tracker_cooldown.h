@@ -6,20 +6,24 @@ namespace rats::net {
 // Caller serializes admission and completion under the same mutex.
 struct TrackerCooldown {
     using Clock = std::chrono::steady_clock;
-    enum class Outcome { Valid, Failure, Neutral };
+    enum class Outcome { Valid, Failure, Neutral, Configuration };
     struct Ticket { bool allowed=false, probe=false; std::uint64_t generation=0; };
     int failures=0, stage=0;
-    bool probing=false;
+    bool probing=false, configDisabled=false;
     std::uint64_t generation=0, skipped=0, probeAttempts=0, probeSuccess=0, probeFailure=0, probeCancelled=0;
     std::array<std::uint64_t,4> entered{};
     Clock::time_point until{};
     Ticket admit(Clock::time_point now) {
-        if (stage && (now < until || probing)) { ++skipped; return {}; }
+        if (configDisabled || (stage && (now < until || probing))) { ++skipped; return {}; }
         if (stage) { probing=true; ++probeAttempts; }
         return {true,stage!=0,generation};
     }
     void complete(Ticket t, Outcome outcome, Clock::time_point now) {
         if (!t.allowed || t.generation!=generation) return;
+        if (outcome==Outcome::Configuration) {
+            if (t.probe) ++probeFailure;
+            configDisabled=true; probing=false; ++generation; return;
+        }
         if (t.probe) {
             probing=false;
             if (outcome==Outcome::Neutral) { ++probeCancelled; ++generation; return; }

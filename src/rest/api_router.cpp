@@ -343,14 +343,16 @@ void ApiRouter::exactLookup(const QJsonObject& params, const ResultCallback& res
         deliver(Result::success(domain::codec::toJson(*local,{true})));
         return;
     }
-    if (!exactHash_.isEmpty()) {
-        if (exactHash_!=hash || exactWaiters_.size()>=32) {
+    if (!exactHash_.isEmpty() && exactHash_==hash) {
+        if (exactWaiters_.size()>=32) {
             respond(Result::failure(tr("Another metadata lookup is running")));
             return;
         }
         exactWaiters_.push_back(deliver);
         return;
     }
+    if (!params["allowNetwork"].toBool(true)) { respond(Result::failure(tr("Torrent not in local index; search again to fetch metadata"))); return; }
+    if (!exactHash_.isEmpty()) { respond(Result::failure(tr("Another metadata lookup is running"))); return; }
 #ifdef RATS_SEARCH_FEATURES
     auto* transport=app_->transport();
     auto* bt=transport ? transport->bittorrent() : nullptr;

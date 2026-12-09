@@ -89,6 +89,7 @@ private:
         quint64 attempted = 0, valid = 0, nonzero = 0, zero = 0, unknown = 0,
             cancelled = 0, noResponse = 0, connectFailed = 0, otherError = 0, latencyMs = 0,
             comparedOthers = 0, uniqueHigher = 0, comparedBep33 = 0, higherBep33 = 0;
+        std::array<quint64,12> failureKinds{};
     };
     std::array<TrackerCooldown, kPublicTrackerCount> trackerCooldown_{};
     QMutex trackerStatsMutex_;

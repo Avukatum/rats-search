@@ -646,7 +646,7 @@ void MainWindow::connectSignals()
             if (keys.contains(QStringLiteral("peerFeed"))) updateFeedTabVisibility();
             if ((keys.contains(QStringLiteral("safeSearch")) || keys.contains(QStringLiteral("searchTransliteration")))
                 && !currentSearchQuery_.isEmpty())
-                performSearch(currentSearchQuery_);
+                performSearch(currentSearchQuery_, false);
         });
     }
 }
@@ -680,7 +680,7 @@ void MainWindow::connectSearchSignals()
     // Changing a filter re-runs the current query so results update in place.
     connect(typeComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
         if (!currentSearchQuery_.isEmpty())
-            performSearch(currentSearchQuery_);
+            performSearch(currentSearchQuery_, false);
     });
     // Adjusting a range re-runs the query when the popup closes, not on every
     // keystroke inside it — a spin box passes through a dozen values on the way
@@ -689,7 +689,7 @@ void MainWindow::connectSearchSignals()
     connect(filtersMenu, &QMenu::aboutToHide, this, [this]() {
         if (currentSearchFilters() == filtersOnOpen_ || currentSearchQuery_.isEmpty())
             return;
-        performSearch(currentSearchQuery_);
+        performSearch(currentSearchQuery_, false);
     });
 
     connect(resultsTableView->selectionModel(), &QItemSelectionModel::currentRowChanged, this,
@@ -1197,7 +1197,7 @@ void MainWindow::resetSearchFilters()
     filesMaxSpin->setValue(0);
 }
 
-void MainWindow::performSearch(const QString& query)
+void MainWindow::performSearch(const QString& query, bool allowNetwork)
 {
     if (query.isEmpty())
         return;
@@ -1253,7 +1253,7 @@ void MainWindow::performSearch(const QString& query)
         currentSearchVariants_.clear();
         if (exact.isEmpty()) { showStatusMessage(tr("Invalid or unsupported infohash"),8000); return; }
         if (!app_->api()) { showStatusMessage(tr("BitTorrent network unavailable"),8000); return; }
-        QJsonObject params{{"query",exact},{"safeSearch",req.safeSearch},{"type",req.contentType},
+        QJsonObject params{{"query",exact},{"safeSearch",req.safeSearch},{"type",req.contentType},{"allowNetwork",allowNetwork},
             {"size",QJsonObject{{"min",QJsonValue(req.sizeMin)},{"max",QJsonValue(req.sizeMax)}}},
             {"files",QJsonObject{{"min",req.filesMin},{"max",req.filesMax}}}};
         showStatusMessage(tr("Looking up torrent metadata..."),0);
@@ -1608,7 +1608,7 @@ void MainWindow::onSortOrderChanged(int index)
 {
     Q_UNUSED(index);
     if (!currentSearchQuery_.isEmpty())
-        performSearch(currentSearchQuery_);
+        performSearch(currentSearchQuery_, false);
     else
         applySearchSort();
 }
