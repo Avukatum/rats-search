@@ -1,4 +1,5 @@
 #include "searchresultmodel.h"
+#include "app/favorites_store.h"
 #include "domain/content.h"
 #include "format.h"
 #include <QDateTime>
@@ -27,6 +28,17 @@ int SearchResultModel::columnCount(const QModelIndex& parent) const
         return 0;
     }
     return ColumnCount;
+}
+
+void SearchResultModel::setFavoritesStore(rats::app::FavoritesStore* store)
+{
+    if (favorites_) disconnect(favorites_.data(), nullptr, this, nullptr);
+    favorites_ = store;
+    auto refresh = [this] {
+        if (rowCount()) emit dataChanged(index(0, NameColumn), index(rowCount()-1, NameColumn), {FavoriteRole});
+    };
+    if (store) connect(store, &rats::app::FavoritesStore::favoritesChanged, this, refresh);
+    refresh();
 }
 
 QVariant SearchResultModel::data(const QModelIndex& index, int role) const
@@ -89,6 +101,8 @@ QVariant SearchResultModel::data(const QModelIndex& index, int role) const
         return hit.matchingPaths;
     } else if (role == RemoteRole) {
         return hit.remote;
+    } else if (role == FavoriteRole) {
+        return favorites_ && favorites_->isFavorite(torrent.hash);
     } else if (role == RefreshingRole) {
         return refreshing_.contains(torrent.hash.toLower());
     }

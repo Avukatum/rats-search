@@ -3,6 +3,7 @@
 #include "torrentitemdelegate.h"
 #include "torrentmenu.h"
 #include "app/application.h"
+#include "app/favorites_store.h"
 #include "data/torrent_repository.h"
 #include "services/tracker_service.h"
 
@@ -67,6 +68,7 @@ void TorrentTableWidget::setupTable()
 void TorrentTableWidget::setApplication(rats::app::Application* app)
 {
     app_ = app;
+    model_->setFavoritesStore(app_ ? app_->favorites() : nullptr);
     if (app_ && app_->trackers()) {
         connect(app_->trackers(), &rats::service::TrackerService::countsUpdated,
             model_, &SearchResultModel::updateCounts, Qt::UniqueConnection);

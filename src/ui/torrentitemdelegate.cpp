@@ -136,6 +136,17 @@ void TorrentItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
             nameRect.setLeft(nameRect.left() + width + 2);
         }
 
+        if (index.data(SearchResultModel::FavoriteRole).toBool()) {
+            const int width = qRound(theme.scaled(17));
+            QFont iconFont = option.font;
+            iconFont.setPointSizeF(theme.scaled(11));
+            painter->setFont(iconFont);
+            painter->setPen(option.state & QStyle::State_Selected ? selectedTextColor : QColor(196, 139, 20));
+            painter->drawText(QRect(nameRect.left(), nameRect.top(), width, nameRect.height()),
+                Qt::AlignVCenter | Qt::AlignHCenter, QStringLiteral("★"));
+            nameRect.setLeft(nameRect.left() + width + 2);
+        }
+
         // Draw name - use selected text color if selected
         painter->setPen(option.state & QStyle::State_Selected ? selectedTextColor : textColor);
         QFont font = option.font;

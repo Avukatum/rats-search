@@ -5,6 +5,8 @@
 #include <QAbstractTableModel>
 #include <QVector>
 #include <QSet>
+#include <QPointer>
+namespace rats::app { class FavoritesStore; }
 
 /**
  * @brief SearchResultModel - Table model for displaying search results
@@ -23,7 +25,8 @@ public:
         ContentTypeRole = Qt::UserRole + 1, // domain::ContentType id
         MatchingPathsRole = Qt::UserRole + 2, // QStringList of highlighted file paths
         RemoteRole = Qt::UserRole + 3, // true if absent from the local index
-        RefreshingRole = Qt::UserRole + 4
+        RefreshingRole = Qt::UserRole + 4,
+        FavoriteRole = Qt::UserRole + 5
     };
 
     explicit SearchResultModel(QObject* parent = nullptr);
@@ -44,6 +47,7 @@ public:
     void updateCounts(const QString& hash, int seeders, int leechers, int completed);
     void setLocalTorrent(const rats::domain::Torrent& torrent);
     void setRefreshing(const QString& hash, bool active);
+    void setFavoritesStore(rats::app::FavoritesStore* store);
 
     // File search results methods
     void addFileResult(const rats::domain::SearchHit& result);
@@ -62,6 +66,7 @@ private:
 
     QVector<rats::domain::SearchHit> results_;
     QSet<QString> refreshing_;
+    QPointer<rats::app::FavoritesStore> favorites_;
     int sortColumn_ = -1;
     Qt::SortOrder sortOrder_ = Qt::DescendingOrder;
 };

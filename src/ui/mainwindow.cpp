@@ -128,7 +128,7 @@ MainWindow::MainWindow(rats::app::Application* app, QWidget* parent)
         }
     }
 
-    setWindowTitle(QStringLiteral("KRats Search"));
+    setWindowTitle(QStringLiteral("KRats Search v%1").arg(RatsSearch::version::build()));
     resize(1400, 900); // default size; loadSettings() replaces it with the saved geometry
     setWindowIcon(QIcon(":/images/window-icon.png"));
     setAcceptDrops(true); // drag & drop .torrent files
@@ -581,6 +581,7 @@ void MainWindow::resizeEvent(QResizeEvent* event)
 
 void MainWindow::wireWidgets()
 {
+    searchResultModel->setFavoritesStore(app_->favorites());
     // Every tab/panel reaches its services through the shared Application.
     if (topTorrentsWidget)
         topTorrentsWidget->setApplication(app_);
