@@ -44,6 +44,9 @@ add_rats_test(test_database_transfer_resume)
 add_rats_test(test_voting_record)
 add_rats_test(test_scrape_queue)
 add_rats_test(test_retry_history)
+if(NOT RATS_SEARCH_USE_SYSTEM_LIBRATS)
+    add_rats_test(test_v19_tcp)
+endif()
 
 # The single-instance guard lives in src/bootstrap (executable-only, not in
 # ratscore), so its source is compiled straight into the test.

@@ -404,6 +404,13 @@ void TestQuery::testMixedLatinExpansion()
     QVERIFY(box.peerQueries.size() <= 6);
     QVERIFY(sql::expandSearch(QStringLiteral("Юрий"), true).matchExpression.contains(QStringLiteral("yurii")));
     QVERIFY(sql::expandSearch(QStringLiteral("Жизнь"), true).matchExpression.contains(QStringLiteral("jizn")));
+    const auto sister = sql::expandSearch(QStringLiteral("Тайны моей сестры"), true);
+    QVERIFY(sister.matchExpression.contains(QStringLiteral("taynyi")));
+    QVERIFY(sister.matchExpression.contains(QStringLiteral("sestryi")));
+    QVERIFY(sister.matchExpression.contains(QStringLiteral("moey")));
+    QVERIFY(sister.peerQueries.contains(QStringLiteral("tayny moey sestry")));
+    QVERIFY(!sister.peerQueries.contains(QStringLiteral("taynyi moey sestryi")));
+    QVERIFY(sister.peerQueries.size() <= 6);
     const auto longWord = sql::expandSearch(QString(512, QChar(0x044f)), true);
     QVERIFY(longWord.peerQueries.size() <= 6);
     QVERIFY(longWord.matchExpression.size() <= 8192);

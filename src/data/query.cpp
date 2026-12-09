@@ -173,6 +173,7 @@ QStringList latinLetters(QChar c)
     case 0x0445: return {"kh", "h"};
     case 0x0446: return {"ts", "c"};
     case 0x0449: return {"shch", "sch"};
+    case 0x044b: return {"y", "yi"};
     case 0x044e: return {"yu", "ju", "iu"};
     case 0x044f: return {"ya", "ja", "ia"};
     default: return {transliterate(QString(c), 0)};
