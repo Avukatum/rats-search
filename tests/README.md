@@ -69,3 +69,9 @@ calls `add_test()`. Add the name to the `check` target's `DEPENDS` list too.
 - test_update_service: short version and comparison with legacy fork prefix.
 - Windows workflow validates the four new PowerShell scripts with the Windows PowerShell parser, then ZIP contents and CLI version. These checks are not a functional GUI or PS diagnostics test.
 - test_bep33_diagnostics: observation counts, returned/withResponse and separation of unknown, zero and positive values.
+
+## KRats v21.3
+
+- test_index_rate_window now checks the independent 10 s warm-up and 60 s window, partial-window duration and nearest-integer rounding, inclusive/exclusive boundaries, zero rate, exclusions and reset.
+- test_update_service checks 21.3 > 21.2; Windows smoke expects 21.3.
+- v21.2 Windows CI passed; v21.3 isolated C++17 assertions passed with a qint64 alias, but Qt tests and Windows CI have not run yet.
