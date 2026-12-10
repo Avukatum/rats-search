@@ -44,6 +44,7 @@ public:
      * @brief Check if Manticore is running
      */
     bool isRunning() const;
+    bool ownsInstance() const { return !isExternalInstance_; }
 
     /**
      * @brief Get the port searchd actually listens on (chosen at start()).
@@ -69,8 +70,8 @@ public:
      * searchd refuses to start when its binlog cannot be replayed (truncated
      * by a hard kill / power loss / full disk), and Manticore ships no repair
      * tool — the only recovery is to drop the log and continue from the last
-     * on-disk RT chunks. start() calls this automatically when it detects that
-     * failure mode; exposed publicly for tests and manual maintenance.
+     * on-disk RT chunks. Startup no longer calls this automatically; preserve
+     * the original files and require explicit recovery. Exposed for tests and manual maintenance.
      *
      * @return true if at least one binlog file was removed.
      */

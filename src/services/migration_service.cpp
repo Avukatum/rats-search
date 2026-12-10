@@ -80,12 +80,14 @@ MigrationService::MigrationService(const QString& dataDirectory, data::Database*
 
 MigrationService::~MigrationService()
 {
-    if (isRunning_.load()) {
-        requestStop();
-        if (asyncFuture_.isRunning()) {
-            asyncFuture_.waitForFinished();
-        }
-    }
+    shutdown();
+}
+
+void MigrationService::shutdown()
+{
+    if (isRunning_.load()) requestStop();
+    if (asyncFuture_.isRunning()) asyncFuture_.waitForFinished();
+    progressSaveTimer_->stop();
     saveState();
 }
 

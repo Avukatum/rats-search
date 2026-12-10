@@ -36,6 +36,7 @@
 
 #include <QCoreApplication>
 #include <QDebug>
+#include <QTimer>
 
 namespace rats::app {
 
@@ -44,6 +45,8 @@ using namespace rats;
 struct Application::Private {
     Application::Options options;
     bool running = false;
+    bool databaseHealthy = true;
+    QTimer* healthTimer = nullptr;
 
     // Adapters (owned, constructed in dependency order)
     std::unique_ptr<ConfigStore> config;
@@ -110,6 +113,10 @@ Application::Application(Options options, QObject* parent) : QObject(parent), d_
     // --- Data layer -------------------------------------------------------
     d_->manticore = std::make_unique<data::Manticore>(dataDir);
     d_->database = std::make_unique<data::Database>(d_->manticore.get());
+    d_->healthTimer = new QTimer(this);
+    d_->healthTimer->setInterval(60000);
+    connect(d_->healthTimer, &QTimer::timeout, this, &Application::checkDatabaseHealth);
+    connect(d_->database.get(), &data::Database::sqlFailure, this, &Application::checkDatabaseHealth, Qt::QueuedConnection);
     d_->torrents = std::make_unique<data::TorrentRepository>(d_->database.get());
     d_->feedRepo = std::make_unique<data::FeedRepository>(d_->database.get());
 
@@ -180,7 +187,7 @@ void Application::applyConfig()
     // One value drives both: what we actually do when asked, and what we tell
     // peers we would do. They must not disagree, or peers offer us to users who
     // will only ever get a refusal.
-    const bool shareDatabase = d_->options.shareDatabase.value_or(c->databaseSharing());
+    const bool shareDatabase = d_->databaseHealthy && d_->options.shareDatabase.value_or(c->databaseSharing());
     d_->databaseSync->setSharingEnabled(shareDatabase);
     d_->peers->setDatabaseSharing(shareDatabase);
     {
@@ -204,13 +211,13 @@ void Application::applyConfig()
     // where start() itself does the initial launch). start()/stop() are
     // idempotent.
     if (d_->running) {
-        if ((c->indexerEnabled() || d_->options.forceSpider) &&
+        if (d_->databaseHealthy && (c->indexerEnabled() || d_->options.forceSpider) &&
             (c->announceDiscoveryEnabled() || c->getPeersDiscoveryEnabled() || c->bep51Enabled()))
             d_->crawler->start();
         else
             d_->crawler->stop();
 
-        if (c->p2pReplication() && d_->transport->ratsP2pEnabled())
+        if (d_->databaseHealthy && c->p2pReplication() && d_->transport->ratsP2pEnabled())
             d_->replication->start();
         else
             d_->replication->stop();
@@ -252,6 +259,33 @@ void Application::wireSignals()
         [](const QString& code) { TranslationManager::instance().setLanguage(code); });
 }
 
+bool Application::databaseHealthy() const
+{
+    return d_->databaseHealthy;
+}
+
+void Application::checkDatabaseHealth()
+{
+    if (!d_->running || !d_->databaseHealthy) return;
+    // A SQL error alone may be transient or specific to one statement. Probe
+    // both tables independently before latching the write-protection state.
+    if (d_->torrents->primaryTablesAvailable()) {
+        d_->database->clearFailureNotification();
+        return;
+    }
+    d_->databaseHealthy = false;
+    d_->database->blockWrites();
+    d_->healthTimer->stop();
+    d_->crawler->stop();
+    d_->replication->stop();
+    d_->databaseSync->setSharingEnabled(false);
+    d_->peers->setDatabaseSharing(false);
+    d_->databaseSync->cancel();
+    d_->migrations->shutdown();
+    qCritical() << "[DatabaseHealth] writes blocked; restart after explicit recovery";
+    emit databaseUnavailable();
+}
+
 bool Application::start()
 {
     if (d_->running)
@@ -266,6 +300,8 @@ bool Application::start()
     }
     if (!d_->torrents->primaryTablesAvailable() || !d_->torrents->primeFromDatabase()) {
         qCritical() << "[Application] primary database unavailable; refusing startup and writes";
+        d_->databaseHealthy = false;
+        d_->database->blockWrites();
         d_->manticore->stop();
         return false;
     }
@@ -303,6 +339,8 @@ bool Application::start()
         d_->apiServer->start(d_->config->httpPort());
 
     d_->running = true;
+    d_->database->clearFailureNotification();
+    d_->healthTimer->start();
     return true;
 }
 
@@ -311,6 +349,8 @@ void Application::stop()
     if (!d_->running)
         return;
     qInfo() << "[Application] stopping";
+    d_->running = false;
+    d_->healthTimer->stop();
 
     d_->apiServer->stop();
     // Stop the crawler (the source of new torrents) and the tracker scrapers early
@@ -324,7 +364,9 @@ void Application::stop()
     // The sync worker reads/writes the database on its own thread; it has to be
     // gone before Manticore is torn down under it.
     d_->databaseSync->shutdown();
+    d_->migrations->shutdown();
     d_->transport->stop();
+    d_->database->blockWrites();
     d_->manticore->stop();
 
     d_->running = false;

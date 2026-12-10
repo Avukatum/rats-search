@@ -390,6 +390,7 @@ bool Manticore::start()
     // Do not discard the only copy of unflushed transactions on startup.
     if (!ready && binlogFailureReported())
         qCritical() << "Manticore binlog replay failed; preserving binlog for explicit recovery";
+    qInfo() << "Total Manticore startup:" << startupTimer.elapsed() << "ms";
 
     return ready;
 }

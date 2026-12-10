@@ -149,6 +149,12 @@ MainWindow::MainWindow(rats::app::Application* app, QWidget* parent)
     // Hand the running application to every tab/panel, then wire the signals.
     wireWidgets();
     connectSignals();
+    auto showDbError = [this]() {
+        QMessageBox::critical(this, tr("Database unavailable"),
+            tr("The primary database is unavailable. Indexing and database writes are blocked. Preserve the data directory and restart only after recovery."));
+    };
+    connect(app_, &rats::app::Application::databaseUnavailable, this, showDbError);
+    if (!app_->databaseHealthy()) QTimer::singleShot(0, this, showDbError);
     updateFeedTabVisibility();
     updateRefreshButton();
     QTimer::singleShot(0, this, &MainWindow::updateRefreshButtonSize);

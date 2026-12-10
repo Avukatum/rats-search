@@ -57,6 +57,8 @@ public:
     // Start asynchronous (background) migrations. These run in the background and
     // can be interrupted and resumed.
     void startAsyncMigrations();
+    // Stop and join before the owning application shuts down the SQL daemon.
+    void shutdown();
 
     // Current migration progress for UI display.
     struct Progress {

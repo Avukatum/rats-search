@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QVariantMap>
 #include <QVector>
+#include <atomic>
 
 namespace rats::data {
 
@@ -17,6 +18,7 @@ class Manticore;
 // underlying connection is per-thread; per-call error status is returned
 // through the `ok` out-parameter / bool return rather than shared state.
 class Database : public QObject {
+    Q_OBJECT
 public:
     using Row = QVariantMap;
     using Rows = QVector<Row>;
@@ -24,6 +26,9 @@ public:
     explicit Database(Manticore* manticore, QObject* parent = nullptr);
 
     bool isConnected() const;
+    bool writesBlocked() const noexcept { return writesBlocked_.load(); }
+    void blockWrites() noexcept { writesBlocked_.store(true); }
+    void clearFailureNotification() noexcept { failurePending_.store(false); }
 
     // Run a SELECT (or any row-returning statement). `?` placeholders in `sql`
     // are substituted with escaped `params`. On error the result is empty and
@@ -59,7 +64,13 @@ public:
 
     qint64 count(const QString& table, const QString& whereRaw = QString());
 
+signals:
+    void sqlFailure();
+
 private:
+    void notifyFailure() { if (!failurePending_.exchange(true)) emit sqlFailure(); }
+    std::atomic<bool> writesBlocked_{false};
+    std::atomic<bool> failurePending_{false};
     // Single execution core for every write/DDL statement.
     bool runWrite(const QString& sqlText, const char* op, const QString& table);
     // Shared bodies for INSERT/REPLACE, which differ only in the verb.

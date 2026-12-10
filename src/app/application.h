@@ -82,6 +82,7 @@ public:
     void stop();
 
     const Options& options() const;
+    bool databaseHealthy() const;
 
     // Service accessors (non-owning). Valid after construction; live subsystems
     // (database, transport) only after start().
@@ -108,7 +109,11 @@ public:
     rest::ApiRouter* api() const;
     peer::PeerApi* peerApi() const;
 
+signals:
+    void databaseUnavailable();
+
 private:
+    void checkDatabaseHealth();
     void applyConfig(); // push current config values into the services
     void wireSignals(); // connect cross-service signals
 
