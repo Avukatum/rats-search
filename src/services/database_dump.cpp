@@ -163,6 +163,10 @@ bool DumpWriter::finish(QString* error)
         return false;
     }
 
+    if (!file_->flush()) {
+        setError(error, file_->errorString());
+        return false;
+    }
     file_->close();
     finished_ = true;
     return true;
@@ -275,11 +279,14 @@ bool DumpReader::readBatch(QVector<domain::Torrent>& out, QString* error)
         if (readU32(*file_, footerLen) && footerLen <= kMaxFrameBytes) {
             const QByteArray bytes = file_->read(footerLen);
             if (static_cast<quint32>(bytes.size()) == footerLen) {
-                const QJsonObject obj = QJsonDocument::fromJson(bytes).object();
+                QJsonParseError parseError;
+                const QJsonObject obj = QJsonDocument::fromJson(bytes, &parseError).object();
                 footer_.torrents = obj["torrents"].toVariant().toLongLong();
                 footer_.files = obj["files"].toVariant().toLongLong();
                 footer_.totalSize = obj["totalSize"].toVariant().toLongLong();
-                complete_ = true;
+                complete_ = parseError.error == QJsonParseError::NoError
+                    && obj["torrents"].isDouble() && obj["files"].isDouble() && obj["totalSize"].isDouble()
+                    && footer_.torrents >= 0 && footer_.files >= 0 && footer_.totalSize >= 0;
             }
         }
         return false;

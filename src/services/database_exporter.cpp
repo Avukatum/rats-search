@@ -150,8 +150,11 @@ DatabaseExporter::Result DatabaseExporter::run(
         bool filesOk = false;
         const QHash<QString, QVector<domain::File>> files = repository_->filesOf(hashes, &filesOk);
         if (!filesOk) { readFailed = true; break; }
-        for (domain::Torrent& t : page)
+        for (domain::Torrent& t : page) {
             t.fileList = files.value(t.hash);
+            if (!t.fileList.isEmpty()) ++result.fileRows;
+            result.fileEntries += t.fileList.size();
+        }
 
         if (!queue.push(std::move(page)))
             break;

@@ -102,6 +102,13 @@ public:
     int databaseSnapshotMaxDriftPercent() const;
     void setDatabaseSnapshotMaxDriftPercent(int percent);
 
+    bool backupEnabled() const;
+    int backupIntervalHours() const;
+    int backupRetention() const;
+    QString backupDirectory() const;
+    bool backupRequested() const;
+    void setBackupRequested(bool requested);
+
     // =========================================================================
     // Indexer Settings
     // =========================================================================

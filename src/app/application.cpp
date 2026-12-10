@@ -19,6 +19,7 @@
 #include "rest/api_router.h"
 #include "rest/api_server.h"
 #include "services/database_sync_service.h"
+#include "services/database_backup.h"
 #include "services/download_service.h"
 #include "services/feed_service.h"
 #include "services/filter_policy.h"
@@ -47,6 +48,8 @@ struct Application::Private {
     bool running = false;
     bool databaseHealthy = true;
     QTimer* healthTimer = nullptr;
+    service::CancelToken backupCancel;
+    QString backupError;
 
     // Adapters (owned, constructed in dependency order)
     std::unique_ptr<ConfigStore> config;
@@ -264,6 +267,9 @@ bool Application::databaseHealthy() const
     return d_->databaseHealthy;
 }
 
+QString Application::startupBackupError() const { return d_->backupError; }
+void Application::cancelStartupBackup() { d_->backupCancel.cancel(); }
+
 void Application::checkDatabaseHealth()
 {
     if (!d_->running || !d_->databaseHealthy) return;
@@ -314,9 +320,45 @@ bool Application::start()
     // mode) connects to MigrationService::syncMigrationStarted before start() is
     // called and pumps the event queue itself. The async migrations below run
     // while the window is up and are surfaced in its status bar.
-    if (!d_->migrations->runSyncMigrations()) {
+    const bool migrationsOk = d_->migrations->runSyncMigrations();
+    if (!migrationsOk) {
         qWarning() << "[Application] one or more synchronous migrations failed; "
-                      "continuing startup";
+                      "continuing startup without automatic backup";
+    }
+    // Only at this quiescent point: no crawler, async migrations, REST, peer
+    // replication or tracker workers can mutate the index yet.
+    if (migrationsOk && d_->manticore->ownsInstance()) {
+        service::DatabaseBackup::Options options;
+        options.dataDirectory = d_->options.dataDirectory;
+        options.directory = d_->config->backupDirectory();
+        options.clientVersion = d_->options.clientVersion;
+        options.enabled = d_->config->backupEnabled();
+        options.requested = d_->config->backupRequested();
+        options.intervalHours = d_->config->backupIntervalHours();
+        options.retention = d_->config->backupRetention();
+        const auto backup = service::DatabaseBackup::runAtStartup(d_->database.get(), d_->torrents.get(), options,
+            d_->backupCancel, [this]() { emit startupBackupStarted(); },
+            [this](qint64 n, qint64 bytes) { emit startupBackupProgress(n, bytes); });
+        if (backup.attempted) {
+            emit startupBackupFinished();
+            if (backup.ok && options.requested) {
+                d_->config->setBackupRequested(false);
+                d_->config->save();
+            }
+            if (!backup.ok && !d_->backupCancel.cancelled()) {
+                d_->backupError = backup.error;
+                qWarning() << "[Backup] failed:" << backup.error;
+            }
+        }
+    } else if (d_->config->backupEnabled() || d_->config->backupRequested()) {
+        d_->backupError = QStringLiteral("Backup skipped: database is not exclusively owned or migrations failed.");
+        qWarning() << "[Backup]" << d_->backupError;
+    }
+    if (!d_->torrents->primaryTablesAvailable()) {
+        d_->databaseHealthy = false;
+        d_->database->blockWrites();
+        d_->manticore->stop();
+        return false;
     }
 
     d_->feed->load();

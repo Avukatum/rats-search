@@ -83,6 +83,8 @@ public:
 
     const Options& options() const;
     bool databaseHealthy() const;
+    QString startupBackupError() const;
+    void cancelStartupBackup();
 
     // Service accessors (non-owning). Valid after construction; live subsystems
     // (database, transport) only after start().
@@ -111,6 +113,9 @@ public:
 
 signals:
     void databaseUnavailable();
+    void startupBackupStarted();
+    void startupBackupProgress(qint64 torrents, qint64 bytes);
+    void startupBackupFinished();
 
 private:
     void checkDatabaseHealth();
