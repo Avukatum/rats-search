@@ -317,8 +317,7 @@ void ApiRouter::call(const QString& method, const QJsonObject& params, const Res
     it.value()(params, respond);
 }
 
-void ApiRouter::exactLookup(const QJsonObject& params, const ResultCallback& respond,
-    const std::function<void()>& networkStarted)
+void ApiRouter::exactLookup(const QJsonObject& params, const ResultCallback& respond)
 {
     const auto req=buildSearchRequest(params);
     const auto hash=service::SearchService::extractInfoHash(req.query);
@@ -348,14 +347,12 @@ void ApiRouter::exactLookup(const QJsonObject& params, const ResultCallback& res
         return;
     }
     if (!params["allowNetwork"].toBool(true)) { respond(Result::failure(tr("Torrent not in local index; search again to fetch metadata"))); return; }
-    if (!app_->databaseHealthy()) { respond(Result::failure(tr("Database writes are blocked"))); return; }
     if (!exactHash_.isEmpty() && exactHash_==hash) {
         if (exactWaiters_.size()>=32) {
             respond(Result::failure(tr("Another metadata lookup is running")));
             return;
         }
         exactWaiters_.push_back(deliver);
-        if (networkStarted) networkStarted();
         return;
     }
     if (!exactHash_.isEmpty()) { respond(Result::failure(tr("Another metadata lookup is running"))); return; }
@@ -368,7 +365,6 @@ void ApiRouter::exactLookup(const QJsonObject& params, const ResultCallback& res
     }
     exactHash_=hash;
     exactWaiters_.push_back(deliver);
-    if (networkStarted) networkStarted();
     qInfo() << "Interactive metadata lookup started" << hash;
     // Application stops/drains BitTorrent before destroying the router.
     bt->get_torrent_metadata_interactive(hash.toStdString(),

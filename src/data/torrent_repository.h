@@ -50,10 +50,7 @@ public:
     // Load statistics from the existing tables. Call once after the database is
     // up. There are no id counters to restore: a row id is derived from the
     // infohash (data/row_id.h), not handed out sequentially.
-    bool primeFromDatabase();
-    // SQL success, not row count, determines whether the primary tables serve.
-    bool primaryTablesAvailable();
-    bool writable() const;
+    void primeFromDatabase();
 
     // What a hash resolves to before a write touches the table.
     struct RowSlot {

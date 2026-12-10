@@ -18,7 +18,6 @@ IndexingService::IndexingService(data::TorrentRepository* repository, FilterPoli
 IndexingService::Result IndexingService::insert(domain::Torrent torrent, bool checkAutomatically)
 {
     Result result;
-    if (!repository_->writable()) { result.error = QStringLiteral("Database writes are blocked"); return result; }
 
     if (!torrent.isValid()) {
         result.error = QStringLiteral("Invalid hash");
@@ -108,7 +107,6 @@ IndexingService::BatchResult IndexingService::insertBatch(
     QVector<domain::Torrent> torrents, const BatchOptions& options)
 {
     BatchResult result;
-    if (!repository_->writable()) { result.error = QStringLiteral("Database writes are blocked"); return result; }
     if (torrents.isEmpty())
         return result;
 

@@ -33,9 +33,6 @@ public:
     // Dispatch a method by name. Unknown methods answer with a failure Result.
     // `respond` is always invoked exactly once.
     void call(const QString& method, const QJsonObject& params, const ResultCallback& respond);
-    // GUI-only progress hook: called when a confirmed local miss enters BEP9.
-    void exactLookup(const QJsonObject& params, const ResultCallback& respond,
-        const std::function<void()>& networkStarted = {});
 
 signals:
     // Broadcast to all connected clients (WebSocket). Emitted for push events
@@ -44,6 +41,7 @@ signals:
 
 private:
     void registerMethods();
+    void exactLookup(const QJsonObject& params, const ResultCallback& respond);
     QString exactHash_;
     std::vector<ResultCallback> exactWaiters_;
     // Re-broadcast service-layer signals (download progress, votes, feed, config,

@@ -34,8 +34,6 @@ public:
         bool ok = false;
         qint64 torrents = 0;
         qint64 bytes = 0;
-        qint64 fileRows = 0;
-        qint64 fileEntries = 0;
         QString error;
     };
 

@@ -44,7 +44,6 @@ public:
      * @brief Check if Manticore is running
      */
     bool isRunning() const;
-    bool ownsInstance() const { return !isExternalInstance_; }
 
     /**
      * @brief Get the port searchd actually listens on (chosen at start()).

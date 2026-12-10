@@ -10,10 +10,6 @@
 
 #include "domain/torrent.h"
 #include "services/database_dump.h"
-#include "services/database_backup.h"
-#include <QCryptographicHash>
-#include <QFileInfo>
-#include <QJsonDocument>
 
 #include <QFile>
 #include <QTemporaryDir>
@@ -66,8 +62,6 @@ private slots:
     void testTruncatedDumpStillReadable();
     void testRejectsForeignFile();
     void testResumeFromOffset();
-    void testBackupSchedule();
-    void testVerifiedBackup();
 
 private:
     QTemporaryDir dir_;
@@ -288,47 +282,6 @@ void TestDatabaseDump::testResumeFromOffset()
     // Only the remaining frame is re-read: no work is repeated and none is lost.
     QCOMPARE(total, dump::kFrameTorrents);
     QVERIFY(resumed.complete());
-}
-
-void TestDatabaseDump::testBackupSchedule()
-{
-    const auto now=QDateTime::fromSecsSinceEpoch(1800000000, Qt::UTC);
-    QVERIFY(DatabaseBackup::due({},now,168));
-    QVERIFY(DatabaseBackup::due(now,now,0));
-    for (int h : {8,36,168,336}) {
-        QVERIFY(!DatabaseBackup::due(now.addSecs(-qint64(h)*3600+1),now,h));
-        QVERIFY(DatabaseBackup::due(now.addSecs(-qint64(h)*3600),now,h));
-    }
-    QVERIFY(DatabaseBackup::due(now.addSecs(1),now,8));
-}
-
-void TestDatabaseDump::testVerifiedBackup()
-{
-    const QString file=path(QStringLiteral("verified.ratsdb"));
-    const auto t=makeTorrent(1);
-    DumpWriter writer;
-    QVERIFY(writer.open(file,makeHeader(1)));
-    QVERIFY(writer.write(t));
-    QVERIFY(writer.finish());
-    QFile raw(file);
-    QVERIFY(raw.open(QIODevice::ReadOnly));
-    const auto digest=QString::fromLatin1(QCryptographicHash::hash(raw.readAll(),QCryptographicHash::Sha256).toHex());
-    raw.close();
-    const QJsonObject manifest{{"kind","krats-index-backup-v1"},{"file",QFileInfo(file).fileName()},
-        {"bytes",QString::number(QFileInfo(file).size())},{"sha256",digest},
-        {"torrents","1"},{"files","2"},{"totalSize",QString::number(t.size)},{"fileRows","1"},{"fileEntries","2"}};
-    QFile meta(file+QStringLiteral(".json"));
-    QVERIFY(meta.open(QIODevice::WriteOnly));
-    const auto json=QJsonDocument(manifest).toJson();
-    QCOMPARE(meta.write(json),qint64(json.size()));
-    meta.close();
-    QString error;
-    QVERIFY2(DatabaseBackup::verify(file,&error),qPrintable(error));
-    QVERIFY(raw.open(QIODevice::Append));
-    QCOMPARE(raw.write("x",1),qint64(1));
-    raw.close();
-    QVERIFY(!DatabaseBackup::verify(file,&error));
-    QVERIFY(!error.isEmpty());
 }
 
 QTEST_MAIN(TestDatabaseDump)

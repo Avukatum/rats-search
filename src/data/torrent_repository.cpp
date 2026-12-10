@@ -126,24 +126,10 @@ void TorrentRepository::bumpStatistics(qint64 torrents, qint64 files, qint64 tot
     emit statisticsChanged(now.torrents, now.files, now.totalSize);
 }
 
-bool TorrentRepository::writable() const { return db_ && !db_->writesBlocked(); }
-
-bool TorrentRepository::primaryTablesAvailable()
+void TorrentRepository::primeFromDatabase()
 {
-    bool torrentsOk = false, filesOk = false;
-    db_->query(QStringLiteral("SELECT id FROM torrents LIMIT 1"), {}, &torrentsOk);
-    db_->query(QStringLiteral("SELECT id FROM files LIMIT 1"), {}, &filesOk);
-    if (!torrentsOk || !filesOk)
-        qCritical() << "[DatabaseHealth] primary tables unavailable: torrents" << torrentsOk << "files" << filesOk;
-    return torrentsOk && filesOk;
-}
-
-bool TorrentRepository::primeFromDatabase()
-{
-    bool ok = false;
     const auto rows = db_->query(QStringLiteral("SELECT COUNT(*) AS cnt, SUM(files) AS numfiles, "
-                                                "SUM(size) AS totalsize FROM torrents"), {}, &ok);
-    if (!ok || rows.isEmpty()) return false;
+                                                "SUM(size) AS totalsize FROM torrents"));
     if (!rows.isEmpty()) {
         QMutexLocker lock(&statsMutex_);
         stats_.torrents = rows.first().value(QStringLiteral("cnt")).toLongLong();
@@ -153,7 +139,6 @@ bool TorrentRepository::primeFromDatabase()
     const Statistics primed = statistics();
     qInfo() << "[TorrentRepository] primed:" << primed.torrents << "torrents," << primed.files << "files";
     emit statisticsChanged(primed.torrents, primed.files, primed.totalSize);
-    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -258,7 +243,11 @@ bool TorrentRepository::add(const Torrent& t, const RowSlot& slot)
     // A slot resolved for a different hash would send the write to a stranger's
     // row, so it is refused rather than re-resolved: a caller passing the wrong
     // one has a bug, and silently papering over it would hide it.
-    if (!slot.lookupOk || slot.id != rowIdFromHash(t.hash)) {
+    if (!slot.lookupOk) {
+        qWarning() << "[TorrentRepository] lookup failed; refusing to store" << t.hash;
+        return false;
+    }
+    if (slot.id != rowIdFromHash(t.hash)) {
         qWarning() << "[TorrentRepository] slot does not belong to" << t.hash << "- refusing to store";
         return false;
     }
@@ -346,7 +335,7 @@ bool TorrentRepository::remove(const QString& hash)
 
     if (!db_->remove(kTorrents, { { "id", id } })) return false;
     bumpStatistics(-1, -removedFiles, -removedSize);
-    return db_->remove(kFiles, { { "id", id }, { "hash", hash } });
+    return db_->remove(kFiles, { { "id", id } });
 }
 
 bool TorrentRepository::exists(const QString& hash)

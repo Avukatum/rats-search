@@ -1,7 +1,4 @@
 #include <QApplication>
-#include <QMessageBox>
-#include <QProgressDialog>
-#include <QEventLoop>
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QDebug>
@@ -327,34 +324,12 @@ int main(int argc, char* argv[])
     // Theme keeps it for every window after.
     rats::ui::Theme::instance().setFont(application->config()->uiFontFamily(), application->config()->uiFontScale());
     MigrationProgressWindow migrationSplash(application->migrations(), application->config()->darkMode());
-    QProgressDialog backupProgress;
-    backupProgress.setWindowTitle(QObject::tr("Database backup"));
-    backupProgress.setLabelText(QObject::tr("Creating and verifying a consistent index backup..."));
-    backupProgress.setCancelButtonText(QObject::tr("Cancel"));
-    backupProgress.setRange(0, 0);
-    backupProgress.setMinimumDuration(0);
-    backupProgress.setAutoClose(false);
-    backupProgress.setAutoReset(false);
-    backupProgress.setWindowModality(Qt::ApplicationModal);
-    QObject::connect(application.get(), &rats::app::Application::startupBackupStarted, &backupProgress,
-        [&]() { backupProgress.show(); QCoreApplication::processEvents(QEventLoop::ExcludeSocketNotifiers); });
-    QObject::connect(application.get(), &rats::app::Application::startupBackupProgress, &backupProgress,
-        [&](qint64 n, qint64) {
-            backupProgress.setLabelText(QObject::tr("Backing up index: %1 torrents.").arg(n));
-            QCoreApplication::processEvents(QEventLoop::ExcludeSocketNotifiers);
-        });
-    QObject::connect(application.get(), &rats::app::Application::startupBackupFinished, &backupProgress, &QWidget::hide);
-    QObject::connect(&backupProgress, &QProgressDialog::canceled, application.get(), &rats::app::Application::cancelStartupBackup);
     if (!application->start()) {
         qCritical() << "Failed to start application";
-        QMessageBox::critical(nullptr, QObject::tr("Database unavailable"),
-            QObject::tr("The application could not start the database safely. Indexing has not started. Preserve the data directory and check rats-search.log and searchd.log before recovery."));
         return 1;
     }
 
     MainWindow window(application.get());
-    if (!application->startupBackupError().isEmpty())
-        QMessageBox::warning(&window, QObject::tr("Database backup"), application->startupBackupError());
     // A second launch is the user asking for the window, even when this instance
     // is sitting minimized in the tray.
     QObject::connect(&instanceGuard, &rats::bootstrap::SingleInstanceGuard::secondInstanceStarted, &window,

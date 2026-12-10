@@ -77,7 +77,7 @@ private slots:
     void testMixedLatinSearchExpansion();
     void testYVariantSearchExpansion();
     void testV20Separators();
-    void testV21HealthAndWriteProtection();
+    void testExportFailsWhenFilesTableUnavailable();
 
 private:
     // Build a valid torrent with a distinct 40-hex hash derived from `n`.
@@ -935,18 +935,20 @@ void TestManticoreQueries::testV20Separators()
     }));
 }
 
-void TestManticoreQueries::testV21HealthAndWriteProtection()
+void TestManticoreQueries::testExportFailsWhenFilesTableUnavailable()
 {
-    QVERIFY(repo_->primaryTablesAvailable());
-    bool ok=true;
-    db_->query(QStringLiteral("SELECT id FROM v21_missing_table LIMIT 1"),{},&ok);
+    // Last test, isolated Manticore instance owned by this test fixture.
+    // The test data directory is temporary, never the user's index.
+    QVERIFY(db_->execute(QStringLiteral("DROP TABLE files")));
+    bool ok = true;
+    repo_->filesOf(makeTorrent(1, QStringLiteral("x")).hash, &ok);
     QVERIFY(!ok);
-    db_->blockWrites();
-    QVERIFY(!repo_->writable());
-    const auto t=makeTorrent(881300,QStringLiteral("write protection test"));
-    QVERIFY(!repo_->add(t));
-    QVERIFY(!repo_->exists(t.hash));
-    QVERIFY(repo_->primaryTablesAvailable());
+    const QString path = QDir(tempDir_->path()).absoluteFilePath("failed-read.ratsdb");
+    rats::service::DatabaseExporter exporter(repo_);
+    const auto result = exporter.run(path, rats::service::dump::Header {}, rats::service::CancelToken {}, {});
+    QVERIFY(!result.ok);
+    QVERIFY(!result.error.isEmpty());
+    QVERIFY(!QFile::exists(path));
 }
 
 QTEST_MAIN(TestManticoreQueries)

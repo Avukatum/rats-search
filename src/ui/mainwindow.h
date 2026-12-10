@@ -14,7 +14,6 @@
 #include <QSystemTrayIcon>
 #include <QStackedWidget>
 #include <QTimer>
-#include <QElapsedTimer>
 
 #include "domain/torrent.h"
 
@@ -290,14 +289,6 @@ private:
     // State
     quint64 searchGeneration_ = 0;
     bool exactSearchMode_ = false;
-    QWidget* exactStatus_ = nullptr;
-    QLabel* exactStatusLabel_ = nullptr;
-    QLabel* exactElapsedLabel_ = nullptr;
-    QPushButton* exactCancel_ = nullptr;
-    QPushButton* exactRetry_ = nullptr;
-    QTimer* exactTimer_ = nullptr;
-    QElapsedTimer exactElapsed_;
-    void finishExactStatus(const QString& message, bool retry);
     QString currentSearchQuery_;
     QStringList currentSearchVariants_;
     qint64 cachedTorrentCount_ = 0; // Local torrent count (from statistics)

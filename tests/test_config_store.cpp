@@ -47,7 +47,6 @@ private slots:
     void crawlerUniqueWindows();
     void crawlerLoadIntegral();
     void migrateOnlyLegacyNameRegex();
-    void backupScheduleRoundTrip();
 
 private:
     QTemporaryDir* dir_ = nullptr;
@@ -542,27 +541,6 @@ void TestConfigStore::crawlerLoadIntegral()
     QCOMPARE(l.sourceBusy[2], quint64(700));
     l.add(10, 7, 5, {{3, 2, 2}}, {{0, 0, 0}}, {{512, 128, 128}}, false);
     QCOMPARE(l.over, quint64(10));
-}
-
-void TestConfigStore::backupScheduleRoundTrip()
-{
-    QVERIFY(config_->backupEnabled());
-    QCOMPARE(config_->backupIntervalHours(),8);
-    QCOMPARE(config_->backupRetention(),3);
-    for (int h : {0,8,36,168,336}) {
-        config_->setValue("backupIntervalHours",h);
-        QCOMPARE(config_->backupIntervalHours(),h);
-    }
-    config_->setBackupRequested(true);
-    config_->setValue("backupRetention",0);
-    config_->setValue("backupEnabled",false);
-    QVERIFY(config_->save());
-    ConfigStore reloaded(path_);
-    QVERIFY(reloaded.load());
-    QCOMPARE(reloaded.backupIntervalHours(),336);
-    QCOMPARE(reloaded.backupRetention(),0);
-    QVERIFY(!reloaded.backupEnabled());
-    QVERIFY(reloaded.backupRequested());
 }
 
 QTEST_MAIN(TestConfigStore)

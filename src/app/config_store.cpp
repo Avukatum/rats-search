@@ -91,10 +91,6 @@ void ConfigStore::setDefaults()
         { "ratsP2pEnabled", true }, { "p2pConnections", 10 }, { "p2pReplication", true }, { "p2pReplicationServer", true },
         { "databaseSharing", true }, { "databaseSnapshotMaxAgeHours", 6 }, { "databaseSnapshotMaxDriftPercent", 10 },
 
-        // Private local index backup, independent of P2P snapshots.
-        { "backupEnabled", true }, { "backupIntervalHours", 8 }, { "backupRetention", 3 },
-        { "backupDirectory", "" }, { "backupRequested", false },
-
         // Indexer
         { "indexer", true }, { "announceDiscoveryEnabled", true }, { "getPeersDiscoveryEnabled", false }, { "bep33Enabled", true }, { "bep51Enabled", false }, { "trackers", false }, { "trackerInfo", true }, { "peerFeed", true }, { "peerAnnouncements", true }, { "restApi", false }, { "upnp", true }, { "holePunch", true },
         { "relay", true }, { "relayServe", false },
@@ -369,21 +365,6 @@ void ConfigStore::setDatabaseSnapshotMaxDriftPercent(int percent)
 {
     setValue("databaseSnapshotMaxDriftPercent", percent);
 }
-
-bool ConfigStore::backupEnabled() const { return config_["backupEnabled"].toBool(true); }
-int ConfigStore::backupIntervalHours() const
-{
-    const int h = config_["backupIntervalHours"].toInt(8);
-    return h == 0 || h == 8 || h == 36 || h == 168 || h == 336 ? h : 8;
-}
-int ConfigStore::backupRetention() const
-{
-    const int n = config_["backupRetention"].toInt(3);
-    return n == 0 || n == 3 || n == 5 || n == 10 ? n : 3;
-}
-QString ConfigStore::backupDirectory() const { return config_["backupDirectory"].toString(); }
-bool ConfigStore::backupRequested() const { return config_["backupRequested"].toBool(false); }
-void ConfigStore::setBackupRequested(bool requested) { setValue("backupRequested", requested); }
 
 // ============================================================================
 // Indexer Settings

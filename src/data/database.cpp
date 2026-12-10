@@ -27,7 +27,6 @@ Database::Rows Database::query(const QString& sql, const QVariantList& params, b
     QSqlDatabase db = manticore_->getDatabase();
     if (!db.isOpen() && !db.open()) {
         qWarning() << "Database: connection not open:" << db.lastError().text() << "| SQL:" << sql.left(200);
-        notifyFailure();
         return rows;
     }
 
@@ -38,7 +37,6 @@ Database::Rows Database::query(const QString& sql, const QVariantList& params, b
     QSqlQuery q(db);
     if (!q.exec(finalSql)) {
         qWarning() << "Database: query failed:" << q.lastError().text() << "| SQL:" << finalSql.left(200);
-        notifyFailure();
         return rows;
     }
 
@@ -52,7 +50,6 @@ Database::Rows Database::query(const QString& sql, const QVariantList& params, b
 
     if (q.lastError().isValid()) {
         qWarning() << "Database: result read failed:" << q.lastError().text() << "| SQL:" << sql.left(200);
-        notifyFailure();
         return {};
     }
     if (ok)
@@ -64,21 +61,17 @@ Database::Rows Database::query(const QString& sql, const QVariantList& params, b
 
 bool Database::runWrite(const QString& sqlText, const char* op, const QString& table)
 {
-    if (writesBlocked()) return false;
     QSqlDatabase db = manticore_->getDatabase();
     if (!db.isOpen() && !db.open()) {
         qWarning() << "Database:" << op << "connection not open:" << db.lastError().text();
-        notifyFailure();
         return false;
     }
 
     QElapsedTimer timer;
     timer.start();
     QSqlQuery q(db);
-    if (writesBlocked()) return false;
     if (!q.exec(sqlText)) {
         qWarning() << "Database:" << op << "failed:" << q.lastError().text() << "| SQL:" << sqlText.left(200);
-        notifyFailure();
         return false;
     }
 

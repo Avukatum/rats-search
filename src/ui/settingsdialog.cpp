@@ -9,8 +9,6 @@
 #include "common/crawler_limits.h"
 #include "common/naming_regex.h"
 #include "rest/api_router.h"
-#include "services/database_backup.h"
-#include "services/database_sync_service.h"
 #include <QApplication>
 
 #include <QApplication>
@@ -61,7 +59,6 @@ void SettingsDialog::setupUi()
     tabWidget_->addTab(createIndexerTab(), tr("🕷️ Indexer"));
     tabWidget_->addTab(createFiltersTab(), tr("🔍 Filters"));
     tabWidget_->addTab(createStorageTab(), tr("💾 Storage"));
-    tabWidget_->addTab(createBackupTab(), tr("Database backup"));
     dialogLayout->addWidget(tabWidget_, 1);
 
     // Buttons
@@ -695,84 +692,6 @@ void SettingsDialog::updateSearchHistoryButton()
 // Load / Save
 // =============================================================================
 
-QWidget* SettingsDialog::createBackupTab()
-{
-    auto* tab = new QWidget;
-    auto* layout = new QFormLayout(tab);
-    backupEnabled_ = new QCheckBox(tr("Automatically create verified index backups"));
-    backupInterval_ = new QComboBox;
-    backupInterval_->addItem(tr("At every startup"),0);
-    backupInterval_->addItem(tr("8 hours"),8);
-    backupInterval_->addItem(tr("36 hours"),36);
-    backupInterval_->addItem(tr("7 days"),168);
-    backupInterval_->addItem(tr("14 days"),336);
-    backupRetention_ = new QComboBox;
-    for (int n : {3,5,10}) backupRetention_->addItem(QString::number(n),n);
-    backupRetention_->addItem(tr("Keep all automatic backups"),0);
-    backupPath_ = new QLineEdit;
-    backupPath_->setPlaceholderText(QDir::toNativeSeparators(QDir(dataDirectory_).filePath("backups")));
-    auto* browse = new QPushButton(tr("Browse..."));
-    auto* pathRow = new QHBoxLayout;
-    pathRow->addWidget(backupPath_,1);
-    pathRow->addWidget(browse);
-    connect(browse,&QPushButton::clicked,this,[this]() {
-        const auto path=QFileDialog::getExistingDirectory(this,tr("Backup directory"),
-            backupPath_->text().isEmpty()?dataDirectory_:backupPath_->text());
-        if (!path.isEmpty()) backupPath_->setText(path);
-    });
-    backupLast_ = new QLabel;
-    backupLast_->setWordWrap(true);
-    backupRequested_ = new QCheckBox(tr("Create a backup at the next startup"));
-    auto* restore = new QPushButton(tr("Verify and import backup..."));
-    connect(restore,&QPushButton::clicked,this,&SettingsDialog::importVerifiedBackup);
-    auto* hint = new QLabel(tr("Intervals are measured from the last successful backup, including time while the application is closed. "
-        "To avoid inconsistent snapshots, backups run before background writers start, not while indexing. "
-        "Save this setting and restart to create a backup manually. Existing manual copies are never rotated."));
-    hint->setWordWrap(true);
-    layout->addRow(backupEnabled_);
-    layout->addRow(tr("Backup interval:"),backupInterval_);
-    layout->addRow(tr("Automatic copies to keep:"),backupRetention_);
-    layout->addRow(tr("Backup directory:"),pathRow);
-    layout->addRow(tr("Last successful backup:"),backupLast_);
-    layout->addRow(backupRequested_);
-    layout->addRow(hint);
-    layout->addRow(restore);
-    connect(backupEnabled_,&QCheckBox::toggled,backupInterval_,&QWidget::setEnabled);
-    return wrapInScrollArea(tab);
-}
-
-void SettingsDialog::importVerifiedBackup()
-{
-    if (!app_ || !app_->databaseHealthy() || !app_->databaseSync()) {
-        QMessageBox::warning(this,tr("Database backup"),tr("Local database query failed"));
-        return;
-    }
-    const QString path=QFileDialog::getOpenFileName(this,tr("Verify and import backup..."),
-        backupPath_->text().isEmpty()?QDir(dataDirectory_).filePath("backups"):backupPath_->text(),
-        tr("Database dump (*.ratsdb)"));
-    if (path.isEmpty()) return;
-    if (QMessageBox::question(this,tr("Database backup"),
-        tr("Verify and merge this backup into the current database without applying content filters? "
-           "No current table or backup will be deleted. For recovery from damage, use a separate empty data directory and preserve the original."),
-        QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return;
-    QString error;
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    const bool verified=rats::service::DatabaseBackup::verify(path,&error);
-    QApplication::restoreOverrideCursor();
-    if (!verified) {
-        QMessageBox::warning(this,tr("Database backup"),tr("Backup verification failed: %1").arg(error));
-        return;
-    }
-    rats::service::DatabaseSyncService::ImportOptions options;
-    options.applyFilters=false;
-    options.resume=false;
-    options.removeWhenDone=false;
-    if (!app_->databaseSync()->importFromFile(path,options,&error))
-        QMessageBox::warning(this,tr("Database backup"),error);
-    else
-        QMessageBox::information(this,tr("Database backup"),tr("Verified backup import started. Progress is displayed in the main window."));
-}
-
 void SettingsDialog::loadSettings()
 {
     if (!app_ || !app_->config())
@@ -861,19 +780,6 @@ void SettingsDialog::loadSettings()
     appsCheck_->setChecked(enabledTypes.contains("application"));
     archivesCheck_->setChecked(enabledTypes.contains("archive"));
     discsCheck_->setChecked(enabledTypes.contains("disc"));
-
-    // Private backups, independent of P2P database sharing.
-    backupEnabled_->setChecked(config_->backupEnabled());
-    backupInterval_->setEnabled(config_->backupEnabled());
-    backupInterval_->setCurrentIndex(backupInterval_->findData(config_->backupIntervalHours()));
-    backupRetention_->setCurrentIndex(backupRetention_->findData(config_->backupRetention()));
-    backupPath_->setText(config_->backupDirectory());
-    backupRequested_->setChecked(config_->backupRequested());
-    rats::service::DatabaseBackup::Options backupOptions;
-    backupOptions.dataDirectory=dataDirectory_;
-    backupOptions.directory=config_->backupDirectory();
-    const auto last=rats::service::DatabaseBackup::lastSuccessful(backupOptions);
-    backupLast_->setText(last.isValid()?last.toLocalTime().toString(Qt::ISODate):tr("No verified backup yet"));
 
     // Storage
     downloadPathEdit_->setText(config_->downloadPath());
@@ -969,11 +875,6 @@ void SettingsDialog::saveSettings()
     config_->setFiltersContentType(selectedContentTypes());
 
     config_->setLogMaxSizeMb(logMaxSizeSpin_->value());
-    config_->setValue("backupEnabled",backupEnabled_->isChecked());
-    config_->setValue("backupIntervalHours",backupInterval_->currentData());
-    config_->setValue("backupRetention",backupRetention_->currentData());
-    config_->setValue("backupDirectory",backupPath_->text().trimmed());
-    config_->setBackupRequested(backupRequested_->isChecked());
 
     // Save Download Path
     QString newDownloadPath = downloadPathEdit_->text();
@@ -1081,10 +982,6 @@ void SettingsDialog::onBrowseDataPath()
 
 void SettingsDialog::onAccepted()
 {
-    if (!backupPath_->text().trimmed().isEmpty() && !QDir::isAbsolutePath(backupPath_->text().trimmed())) {
-        QMessageBox::warning(this,tr("Database backup"),tr("Choose an absolute backup directory."));
-        return;
-    }
     const QString regexError = rats::common::nameRegexError(regexEdit_->text());
     if (!regexError.isEmpty()) {
         QMessageBox::warning(this, tr("Invalid name filter"), tr("Correct the regular expression before continuing:\n%1").arg(regexError));

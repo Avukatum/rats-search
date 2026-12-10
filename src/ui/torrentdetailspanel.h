@@ -49,7 +49,6 @@ signals:
     void downloadRequested(const QString& hash);
     void downloadCancelRequested(const QString& hash);
     void closeRequested();
-    void restoreMetadataRequested(const QString& hash);
     void goToDownloadsRequested();
 
 public slots:
@@ -80,8 +79,6 @@ private:
 
     // Header section
     QLabel* titleLabel_;
-    QLabel* missingMetadataLabel_ = nullptr;
-    QPushButton* restoreMetadataButton_ = nullptr;
     QLabel* contentTypeLabel_;
     QWidget* contentTypeIcon_;
 

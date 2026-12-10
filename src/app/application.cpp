@@ -19,7 +19,6 @@
 #include "rest/api_router.h"
 #include "rest/api_server.h"
 #include "services/database_sync_service.h"
-#include "services/database_backup.h"
 #include "services/download_service.h"
 #include "services/feed_service.h"
 #include "services/filter_policy.h"
@@ -37,7 +36,6 @@
 
 #include <QCoreApplication>
 #include <QDebug>
-#include <QTimer>
 
 namespace rats::app {
 
@@ -46,10 +44,6 @@ using namespace rats;
 struct Application::Private {
     Application::Options options;
     bool running = false;
-    bool databaseHealthy = true;
-    QTimer* healthTimer = nullptr;
-    service::CancelToken backupCancel;
-    QString backupError;
 
     // Adapters (owned, constructed in dependency order)
     std::unique_ptr<ConfigStore> config;
@@ -116,10 +110,6 @@ Application::Application(Options options, QObject* parent) : QObject(parent), d_
     // --- Data layer -------------------------------------------------------
     d_->manticore = std::make_unique<data::Manticore>(dataDir);
     d_->database = std::make_unique<data::Database>(d_->manticore.get());
-    d_->healthTimer = new QTimer(this);
-    d_->healthTimer->setInterval(60000);
-    connect(d_->healthTimer, &QTimer::timeout, this, &Application::checkDatabaseHealth);
-    connect(d_->database.get(), &data::Database::sqlFailure, this, &Application::checkDatabaseHealth, Qt::QueuedConnection);
     d_->torrents = std::make_unique<data::TorrentRepository>(d_->database.get());
     d_->feedRepo = std::make_unique<data::FeedRepository>(d_->database.get());
 
@@ -190,7 +180,7 @@ void Application::applyConfig()
     // One value drives both: what we actually do when asked, and what we tell
     // peers we would do. They must not disagree, or peers offer us to users who
     // will only ever get a refusal.
-    const bool shareDatabase = d_->databaseHealthy && d_->options.shareDatabase.value_or(c->databaseSharing());
+    const bool shareDatabase = d_->options.shareDatabase.value_or(c->databaseSharing());
     d_->databaseSync->setSharingEnabled(shareDatabase);
     d_->peers->setDatabaseSharing(shareDatabase);
     {
@@ -214,13 +204,13 @@ void Application::applyConfig()
     // where start() itself does the initial launch). start()/stop() are
     // idempotent.
     if (d_->running) {
-        if (d_->databaseHealthy && (c->indexerEnabled() || d_->options.forceSpider) &&
+        if ((c->indexerEnabled() || d_->options.forceSpider) &&
             (c->announceDiscoveryEnabled() || c->getPeersDiscoveryEnabled() || c->bep51Enabled()))
             d_->crawler->start();
         else
             d_->crawler->stop();
 
-        if (d_->databaseHealthy && c->p2pReplication() && d_->transport->ratsP2pEnabled())
+        if (c->p2pReplication() && d_->transport->ratsP2pEnabled())
             d_->replication->start();
         else
             d_->replication->stop();
@@ -262,36 +252,6 @@ void Application::wireSignals()
         [](const QString& code) { TranslationManager::instance().setLanguage(code); });
 }
 
-bool Application::databaseHealthy() const
-{
-    return d_->databaseHealthy;
-}
-
-QString Application::startupBackupError() const { return d_->backupError; }
-void Application::cancelStartupBackup() { d_->backupCancel.cancel(); }
-
-void Application::checkDatabaseHealth()
-{
-    if (!d_->running || !d_->databaseHealthy) return;
-    // A SQL error alone may be transient or specific to one statement. Probe
-    // both tables independently before latching the write-protection state.
-    if (d_->torrents->primaryTablesAvailable()) {
-        d_->database->clearFailureNotification();
-        return;
-    }
-    d_->databaseHealthy = false;
-    d_->database->blockWrites();
-    d_->healthTimer->stop();
-    d_->crawler->stop();
-    d_->replication->stop();
-    d_->databaseSync->setSharingEnabled(false);
-    d_->peers->setDatabaseSharing(false);
-    d_->databaseSync->cancel();
-    d_->migrations->shutdown();
-    qCritical() << "[DatabaseHealth] writes blocked; restart after explicit recovery";
-    emit databaseUnavailable();
-}
-
 bool Application::start()
 {
     if (d_->running)
@@ -304,13 +264,7 @@ bool Application::start()
         qCritical() << "[Application] database failed to start";
         return false;
     }
-    if (!d_->torrents->primaryTablesAvailable() || !d_->torrents->primeFromDatabase()) {
-        qCritical() << "[Application] primary database unavailable; refusing startup and writes";
-        d_->databaseHealthy = false;
-        d_->database->blockWrites();
-        d_->manticore->stop();
-        return false;
-    }
+    d_->torrents->primeFromDatabase();
 
     // Blocking pre-start migrations run before anything reads the data. These are
     // housekeeping migrations, so a failure is non-fatal — but it must not pass
@@ -320,45 +274,9 @@ bool Application::start()
     // mode) connects to MigrationService::syncMigrationStarted before start() is
     // called and pumps the event queue itself. The async migrations below run
     // while the window is up and are surfaced in its status bar.
-    const bool migrationsOk = d_->migrations->runSyncMigrations();
-    if (!migrationsOk) {
+    if (!d_->migrations->runSyncMigrations()) {
         qWarning() << "[Application] one or more synchronous migrations failed; "
-                      "continuing startup without automatic backup";
-    }
-    // Only at this quiescent point: no crawler, async migrations, REST, peer
-    // replication or tracker workers can mutate the index yet.
-    if (migrationsOk && d_->manticore->ownsInstance()) {
-        service::DatabaseBackup::Options options;
-        options.dataDirectory = d_->options.dataDirectory;
-        options.directory = d_->config->backupDirectory();
-        options.clientVersion = d_->options.clientVersion;
-        options.enabled = d_->config->backupEnabled();
-        options.requested = d_->config->backupRequested();
-        options.intervalHours = d_->config->backupIntervalHours();
-        options.retention = d_->config->backupRetention();
-        const auto backup = service::DatabaseBackup::runAtStartup(d_->database.get(), d_->torrents.get(), options,
-            d_->backupCancel, [this]() { emit startupBackupStarted(); },
-            [this](qint64 n, qint64 bytes) { emit startupBackupProgress(n, bytes); });
-        if (backup.attempted) {
-            emit startupBackupFinished();
-            if (backup.ok && options.requested) {
-                d_->config->setBackupRequested(false);
-                d_->config->save();
-            }
-            if (!backup.ok && backup.error != QStringLiteral("Backup cancelled")) {
-                d_->backupError = backup.error;
-                qWarning() << "[Backup] failed:" << backup.error;
-            }
-        }
-    } else if (d_->config->backupEnabled() || d_->config->backupRequested()) {
-        d_->backupError = QStringLiteral("Backup skipped: database is not exclusively owned or migrations failed.");
-        qWarning() << "[Backup]" << d_->backupError;
-    }
-    if (!d_->torrents->primaryTablesAvailable()) {
-        d_->databaseHealthy = false;
-        d_->database->blockWrites();
-        d_->manticore->stop();
-        return false;
+                      "continuing startup";
     }
 
     d_->feed->load();
@@ -381,8 +299,6 @@ bool Application::start()
         d_->apiServer->start(d_->config->httpPort());
 
     d_->running = true;
-    d_->database->clearFailureNotification();
-    d_->healthTimer->start();
     return true;
 }
 
@@ -392,7 +308,6 @@ void Application::stop()
         return;
     qInfo() << "[Application] stopping";
     d_->running = false;
-    d_->healthTimer->stop();
 
     d_->apiServer->stop();
     // Stop the crawler (the source of new torrents) and the tracker scrapers early
@@ -408,7 +323,6 @@ void Application::stop()
     d_->databaseSync->shutdown();
     d_->migrations->shutdown();
     d_->transport->stop();
-    d_->database->blockWrites();
     d_->manticore->stop();
 
     d_->running = false;

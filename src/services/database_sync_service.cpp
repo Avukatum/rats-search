@@ -492,10 +492,6 @@ void DatabaseSyncService::runExport(const LocalPtr& op, const QString& path)
 
 bool DatabaseSyncService::importFromFile(const QString& path, const ImportOptions& options, QString* error)
 {
-    if (!repository_ || !repository_->writable()) {
-        if (error) *error = tr("Database writes are blocked");
-        return false;
-    }
     if (!QFile::exists(path)) {
         if (error)
             *error = tr("File does not exist: %1").arg(path);
@@ -603,10 +599,6 @@ void DatabaseSyncService::runImport(const LocalPtr& op, const QString& path, con
 
 bool DatabaseSyncService::requestFromPeer(const QString& peerId, const ImportOptions& options, QString* error)
 {
-    if (!repository_ || !repository_->writable()) {
-        if (error) *error = tr("Database writes are blocked");
-        return false;
-    }
     if (!transport_ || !transport_->isRunning()) {
         if (error)
             *error = tr("P2P is not running.");
