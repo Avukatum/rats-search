@@ -558,7 +558,7 @@ void DatabaseSyncService::runImport(const LocalPtr& op, const QString& path, con
                 Qt::QueuedConnection);
         });
 
-    if (!result.cancelled)
+    if (result.ok && !result.cancelled)
         clearResumeState();
 
     QMetaObject::invokeMethod(

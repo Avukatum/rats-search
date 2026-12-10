@@ -41,6 +41,7 @@ public:
         // a birthday collision — ~5e-6 across a 10M index. Storing such a
         // torrent would overwrite an unrelated one, so it is skipped instead.
         int collided = 0;
+        QString error; // SQL failure, not a filter rejection
     };
 
     struct BatchOptions {

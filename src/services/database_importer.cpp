@@ -46,6 +46,7 @@ DatabaseImporter::Result DatabaseImporter::run(
         result.merged += applied.merged;
         result.rejected += applied.rejected;
         result.collided += applied.collided;
+        if (!applied.error.isEmpty()) { result.error = applied.error; return result; }
         result.offset = reader.offset();
         if (onProgress)
             onProgress(result);

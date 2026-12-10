@@ -174,7 +174,7 @@ TorrentRepository::RowSlot TorrentRepository::resolve(const QString& hash, bool 
     // question, so the columns are only paid for when someone needs them.
     const QString columns = withRow ? QStringLiteral("*") : QStringLiteral("hash");
     const auto rows
-        = db_->query(QStringLiteral("SELECT %1 FROM torrents WHERE id = ? LIMIT 1").arg(columns), { slot.id });
+        = db_->query(QStringLiteral("SELECT %1 FROM torrents WHERE id = ? LIMIT 1").arg(columns), { slot.id }, &slot.lookupOk);
     if (rows.isEmpty())
         return slot;
 
@@ -258,7 +258,7 @@ bool TorrentRepository::add(const Torrent& t, const RowSlot& slot)
     // A slot resolved for a different hash would send the write to a stranger's
     // row, so it is refused rather than re-resolved: a caller passing the wrong
     // one has a bug, and silently papering over it would hide it.
-    if (slot.id != rowIdFromHash(t.hash)) {
+    if (!slot.lookupOk || slot.id != rowIdFromHash(t.hash)) {
         qWarning() << "[TorrentRepository] slot does not belong to" << t.hash << "- refusing to store";
         return false;
     }
@@ -283,10 +283,11 @@ bool TorrentRepository::add(const Torrent& t, const RowSlot& slot)
     if (!db_->replace(kTorrents, values))
         return false;
 
-    if (!t.fileList.isEmpty())
-        saveFiles(t.hash, t.fileList);
-
     bumpStatistics(1, t.files, t.size);
+    if (!saveFiles(t.hash, t.fileList)) {
+        qWarning() << "[TorrentRepository] torrent saved but file list write failed" << t.hash;
+        return false;
+    }
     return true;
 }
 
@@ -306,7 +307,7 @@ bool TorrentRepository::update(const Torrent& t)
     // Every caller passes a Torrent it just read back with get(), so the row
     // rebuilt here is complete rather than a partial overwrite.
     const RowSlot slot = resolve(t.hash);
-    if (slot.id == 0)
+    if (slot.id == 0 || !slot.lookupOk || !slot.taken)
         return false;
     if (slot.collided()) {
         qWarning() << "[TorrentRepository] row id collision, refusing to update" << t.hash;
@@ -333,7 +334,9 @@ bool TorrentRepository::remove(const QString& hash)
 
     // Verify the slot really holds this torrent before deleting it: on a 63-bit
     // id collision the row belongs to somebody else.
-    const auto rows = db_->query(QStringLiteral("SELECT hash, size, files FROM torrents WHERE id = ?"), { id });
+    bool lookupOk = false;
+    const auto rows = db_->query(QStringLiteral("SELECT hash, size, files FROM torrents WHERE id = ?"), { id }, &lookupOk);
+    if (!lookupOk || rows.isEmpty()) return false;
     if (!rows.isEmpty()) {
         if (!sameHash(rows.first().value(QStringLiteral("hash")).toString(), hash))
             return false;
@@ -341,13 +344,9 @@ bool TorrentRepository::remove(const QString& hash)
         removedFiles = rows.first().value(QStringLiteral("files")).toInt();
     }
 
-    db_->remove(kTorrents, { { "id", id } });
-    db_->remove(kFiles, { { "id", id } });
-
-    if (removedSize > 0 || removedFiles > 0) {
-        bumpStatistics(-1, -removedFiles, -removedSize);
-    }
-    return true;
+    if (!db_->remove(kTorrents, { { "id", id } })) return false;
+    bumpStatistics(-1, -removedFiles, -removedSize);
+    return db_->remove(kFiles, { { "id", id }, { "hash", hash } });
 }
 
 bool TorrentRepository::exists(const QString& hash)
@@ -607,16 +606,17 @@ QVector<Torrent> TorrentRepository::random(int limit, bool includeFiles)
     return results;
 }
 
-QHash<QString, Torrent> TorrentRepository::getMany(const QStringList& hashes, QSet<QString>* collided)
+QHash<QString, Torrent> TorrentRepository::getMany(const QStringList& hashes, QSet<QString>* collided, bool* ok)
 {
     QHash<QString, Torrent> result;
+    if (ok) *ok = true;
     if (hashes.isEmpty())
         return result;
 
     QHash<qint64, QStringList> wanted;
     const QVector<qint64> ids = idsFor(hashes, wanted);
     const QString sql = SelectQuery(kTorrents).whereInIds(QStringLiteral("id"), ids).limit(0, ids.size()).build();
-    for (const Torrent& t : selectTorrents(sql)) {
+    for (const Torrent& t : selectTorrents(sql, {}, ok)) {
         // One row answers every hash that asked for its id: the one it actually
         // belongs to is found, and each of the others lost the slot and must be
         // reported so the caller drops it instead of writing over this row.
@@ -630,8 +630,9 @@ QHash<QString, Torrent> TorrentRepository::getMany(const QStringList& hashes, QS
     return result;
 }
 
-int TorrentRepository::addMany(const QVector<Torrent>& torrents)
+int TorrentRepository::addMany(const QVector<Torrent>& torrents, bool* ok)
 {
+    if (ok) *ok = true;
     if (torrents.isEmpty())
         return 0;
 
@@ -692,11 +693,14 @@ int TorrentRepository::addMany(const QVector<Torrent>& torrents)
     // single duplicate id, and an id already held in the index by *this* torrent
     // (a re-import, a retried batch) is a duplicate. The loop above is what keeps
     // a batch from carrying two rows with one id into this statement.
-    if (!db_->replaceMany(kTorrents, torrentRows))
+    if (!db_->replaceMany(kTorrents, torrentRows)) {
+        if (ok) *ok = false;
         return 0;
-    if (!fileRows.isEmpty())
-        db_->replaceMany(kFiles, fileRows);
-
+    }
+    if (!fileRows.isEmpty() && !db_->replaceMany(kFiles, fileRows)) {
+        if (ok) *ok = false;
+        qWarning() << "[TorrentRepository] batch saved but file list write failed";
+    }
     bumpStatistics(torrentRows.size(), addedFiles, addedSize);
     return torrentRows.size();
 }
@@ -752,15 +756,15 @@ QHash<QString, QVector<File>> TorrentRepository::filesOf(const QStringList& hash
     return result;
 }
 
-void TorrentRepository::saveFiles(const QString& hash, const QVector<File>& files)
+bool TorrentRepository::saveFiles(const QString& hash, const QVector<File>& files)
 {
     if (files.isEmpty())
-        return;
+        return true;
 
     // One statement: the files row carries the torrent's own id, so replacing it
     // in place is exact. The old delete + insert handed the row a fresh counter
     // id every time a file list was backfilled.
-    db_->replace(kFiles, filesRow(hash, files));
+    return db_->replace(kFiles, filesRow(hash, files));
 }
 
 // ---------------------------------------------------------------------------
@@ -809,7 +813,7 @@ bool TorrentRepository::updateFiles(const QString& hash, const QVector<File>& fi
         return false; // id collision
     const int oldCount = rows.first().value(QStringLiteral("files")).toInt();
 
-    saveFiles(hash, files); // replaces the file row for this hash
+    if (!saveFiles(hash, files)) return false;
 
     if (!db_->update(kTorrents, { { "files", files.size() } }, { { "id", id } }))
         return false;

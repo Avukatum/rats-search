@@ -62,6 +62,7 @@ public:
         bool ours = false; // ... and it carries this very hash
         // The stored row, when it is ours and resolve() was asked for it.
         std::optional<domain::Torrent> stored;
+        bool lookupOk = false; // SQL failure is not an unoccupied slot
         // taken && !ours is a 63-bit id collision: writing would overwrite an
         // unrelated torrent, so every write path refuses it.
         bool collided() const { return taken && !ours; }
@@ -97,7 +98,7 @@ public:
     // is dropped rather than reported as a hit. Pass `collided` to learn which of
     // the requested hashes lost such a race: they cannot be stored (their slot
     // belongs to another torrent) and must not be written.
-    QHash<QString, domain::Torrent> getMany(const QStringList& hashes, QSet<QString>* collided = nullptr);
+    QHash<QString, domain::Torrent> getMany(const QStringList& hashes, QSet<QString>* collided = nullptr, bool* ok = nullptr);
     // Insert torrents already known to be absent, in as few statements as the
     // packet limit allows. Statistics move once for the whole batch instead of
     // once per row, so a million-row import does not emit a million signals.
@@ -109,7 +110,7 @@ public:
     // against itself, which is the one collision no prior lookup can see.
     //
     // Returns the number of rows written, which is what the statistics moved by.
-    int addMany(const QVector<domain::Torrent>& torrents);
+    int addMany(const QVector<domain::Torrent>& torrents, bool* ok = nullptr);
 
     // Search -------------------------------------------------------------------
     QVector<domain::SearchHit> searchTorrents(const SearchQuery& query);
@@ -189,7 +190,7 @@ signals:
 private:
     domain::Torrent rowToTorrent(const QVariantMap& row) const;
     QString buildNameIndex(const domain::Torrent& torrent) const;
-    void saveFiles(const QString& hash, const QVector<domain::File>& files);
+    bool saveFiles(const QString& hash, const QVector<domain::File>& files);
     // Column map for one torrents row, id included. Shared by add() and addMany().
     QVariantMap torrentRow(const domain::Torrent& torrent);
     // Column map for one files row (the "\n"-joined path/size blobs).

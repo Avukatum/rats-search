@@ -18,6 +18,7 @@ IndexingService::IndexingService(data::TorrentRepository* repository, FilterPoli
 IndexingService::Result IndexingService::insert(domain::Torrent torrent, bool checkAutomatically)
 {
     Result result;
+    if (!repository_->writable()) { result.error = QStringLiteral("Database writes are blocked"); return result; }
 
     if (!torrent.isValid()) {
         result.error = QStringLiteral("Invalid hash");
@@ -33,6 +34,7 @@ IndexingService::Result IndexingService::insert(domain::Torrent torrent, bool ch
     // never seen costs a single docid query instead of one here and another
     // inside add().
     const data::TorrentRepository::RowSlot slot = repository_->resolve(torrent.hash, /*withRow*/ true);
+    if (!slot.lookupOk) { result.error = QStringLiteral("Database lookup failed"); return result; }
 
     // Already indexed? Merge what the incoming copy adds over the stored one
     // (e.g. from a peer) and return the stored entity.
@@ -45,17 +47,29 @@ IndexingService::Result IndexingService::insert(domain::Torrent torrent, bool ch
         // Backfill the file list when the stored copy has none but the incoming
         // one does. This heals a metadata-only row into a complete torrent
         // instead of leaving the two out of sync.
-        if (existing.files == 0 && !torrent.fileList.isEmpty()
-            && repository_->updateFiles(existing.hash, torrent.fileList)) {
-            existing.fileList = torrent.fileList;
-            existing.files = torrent.fileList.size();
-            result.torrent = existing;
+        if (!torrent.fileList.isEmpty()) {
+            bool filesOk = false;
+            const auto files = repository_->filesOf(existing.hash, &filesOk);
+            if (!filesOk || ((existing.files == 0 || files.isEmpty()) && !repository_->updateFiles(existing.hash, torrent.fileList))) {
+                result.success = result.alreadyExists = false;
+                result.error = QStringLiteral("Database file list lookup or write failed");
+                return result;
+            }
+            if (existing.files == 0 || files.isEmpty()) {
+                existing.fileList = torrent.fileList;
+                existing.files = torrent.fileList.size();
+                result.torrent = existing;
+            }
         }
 
         if (torrent.good > existing.good || torrent.bad > existing.bad) {
             existing.good = qMax(existing.good, torrent.good);
             existing.bad = qMax(existing.bad, torrent.bad);
-            repository_->update(existing);
+            if (!repository_->update(existing)) {
+                result.success = result.alreadyExists = false;
+                result.error = QStringLiteral("Database update failed");
+                return result;
+            }
             result.torrent = existing;
         }
         return result;
@@ -94,6 +108,7 @@ IndexingService::BatchResult IndexingService::insertBatch(
     QVector<domain::Torrent> torrents, const BatchOptions& options)
 {
     BatchResult result;
+    if (!repository_->writable()) { result.error = QStringLiteral("Database writes are blocked"); return result; }
     if (torrents.isEmpty())
         return result;
 
@@ -125,7 +140,19 @@ IndexingService::BatchResult IndexingService::insertBatch(
     for (const domain::Torrent& t : candidates)
         hashes << t.hash;
     QSet<QString> collided;
-    const QHash<QString, domain::Torrent> existing = repository_->getMany(hashes, &collided);
+    bool lookupOk = false;
+    const QHash<QString, domain::Torrent> existing = repository_->getMany(hashes, &collided, &lookupOk);
+    if (!lookupOk) { result.error = QStringLiteral("Database batch lookup failed"); return result; }
+    QStringList fileHashes;
+    if (options.mergeExisting) {
+        for (const auto& t : candidates)
+            if (existing.contains(t.hash) && !t.fileList.isEmpty()) fileHashes << t.hash;
+    }
+    QHash<QString, QVector<domain::File>> existingFiles;
+    if (!fileHashes.isEmpty()) {
+        existingFiles = repository_->filesOf(fileHashes, &lookupOk);
+        if (!lookupOk) { result.error = QStringLiteral("Database file list lookup failed"); return result; }
+    }
 
     QVector<domain::Torrent> fresh;
     fresh.reserve(candidates.size());
@@ -163,8 +190,11 @@ IndexingService::BatchResult IndexingService::insertBatch(
         // files == 0 here would undo the backfill and leave the row claiming no
         // files while the files table holds the list — which also re-triggers
         // this branch (and its statistics delta) on every later import.
-        if (stored.files == 0 && !incoming.fileList.isEmpty()
-            && repository_->updateFiles(stored.hash, incoming.fileList)) {
+        if (!incoming.fileList.isEmpty() && (stored.files == 0 || existingFiles.value(stored.hash).isEmpty())) {
+            if (!repository_->updateFiles(stored.hash, incoming.fileList)) {
+                result.error = QStringLiteral("Database file list write failed");
+                return result;
+            }
             stored.fileList = incoming.fileList;
             stored.files = incoming.fileList.size();
         }
@@ -172,13 +202,16 @@ IndexingService::BatchResult IndexingService::insertBatch(
         if (incoming.good > stored.good || incoming.bad > stored.bad) {
             stored.good = qMax(stored.good, incoming.good);
             stored.bad = qMax(stored.bad, incoming.bad);
-            repository_->update(stored);
+            if (!repository_->update(stored)) { result.error = QStringLiteral("Database update failed"); return result; }
         }
     }
 
     // 3. Everything genuinely new goes in as one multi-row write.
-    if (!fresh.isEmpty())
-        result.inserted = repository_->addMany(fresh);
+    if (!fresh.isEmpty()) {
+        bool writeOk = false;
+        result.inserted = repository_->addMany(fresh, &writeOk);
+        if (!writeOk) result.error = QStringLiteral("Database batch write failed");
+    }
 
     return result;
 }
