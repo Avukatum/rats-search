@@ -1,10 +1,22 @@
 #include "librats/bittorrent/inbound_diagnostics.h"
+#include "librats/bittorrent/extensions.h"
 #include <QtTest>
 using namespace librats::bittorrent;
 using namespace std::chrono;
 class TestV20Inbound : public QObject {
     Q_OBJECT
 private slots:
+    void metadataHandshakePort() {
+        const auto metadata = ext::encode_handshake(0,0);
+        const std::string wire(metadata.begin(),metadata.end());
+        QVERIFY(wire.find("1:p")==std::string::npos);
+        auto parsed=ext::decode_handshake(librats::ByteView(metadata));
+        QVERIFY(parsed.has_value());
+        QCOMPARE(parsed->ut_metadata_id,ext::kUtMetadataLocalId);
+        QCOMPARE(parsed->ut_pex_id,ext::kUtPexLocalId);
+        const auto ordinary=ext::encode_handshake(0,50111);
+        QVERIFY(std::string(ordinary.begin(),ordinary.end()).find("1:pi50111e")!=std::string::npos);
+    }
     void closeAndWindow() {
         InboundWindow w;
         InboundHistory h;

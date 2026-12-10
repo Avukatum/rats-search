@@ -287,19 +287,26 @@ SearchExpansion expandSearch(const QString& query, bool enabled)
         appendUnique(result.peerQueries, latin);
         appendUnique(branches, escapeMatch(latin));
     }
-    auto combinedLatin = groupedLatin(query);
+    // In a Cyrillic phrase an underscore between words can mean a space.
+    // Preserve the original and the three legacy peer queries; expand the
+    // normalized spelling only in the local MATCH expression.
+    QString localQuery = query;
+    static const QRegularExpression cyrillicSeparator(QStringLiteral("(?<=[А-Яа-яЁё])_+(?=[А-Яа-яЁё])"));
+    localQuery.replace(cyrillicSeparator, QStringLiteral(" "));
+    if (localQuery != query) appendUnique(branches, groupedCyrillic(localQuery));
+    auto combinedLatin = groupedLatin(localQuery);
     // Keep the existing whole-query branches, including punctuation semantics;
     // if the budget is exceeded, only the legacy expansion is used.
     qsizetype existingLength = 0;
     for (const auto& branch : branches) existingLength += branch.size() + 5;
     if (combinedLatin.isEmpty() || existingLength + combinedLatin.size() + 5 > kLatinMatchBudget)
-        combinedLatin = groupedLatin(query, false);
+        combinedLatin = groupedLatin(localQuery, false);
     if (!combinedLatin.isEmpty() && existingLength + combinedLatin.size() + 5 <= kLatinMatchBudget)
         appendUnique(branches, combinedLatin);
     // Two-word titles may have an underscore indexed as part of a single token.
     // Add literal joined alternatives, not wildcards or a schema change.
     static const QRegularExpression twoWords(QStringLiteral("^([А-Яа-яЁё]+)\\s+([А-Яа-яЁё]+)$"));
-    const auto joined = twoWords.match(query.trimmed());
+    const auto joined = twoWords.match(localQuery.trimmed());
     if (joined.hasMatch() && !combinedLatin.isEmpty()) {
         const auto first = latinWordVariants(joined.captured(1));
         const auto second = latinWordVariants(joined.captured(2));

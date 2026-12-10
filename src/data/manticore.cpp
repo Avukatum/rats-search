@@ -705,7 +705,7 @@ void Manticore::onProcessReadyRead()
             qInfo() << "Manticore accepting connections";
         }
 
-        // Remember an unusable binlog — start() resets it and retries.
+        // Remember an unusable binlog — start() preserves it and refuses unsafe recovery.
         if (isBinlogFailureLine(line)) {
             binlogFailureSeen_ = true;
         }

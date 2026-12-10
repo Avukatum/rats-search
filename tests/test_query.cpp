@@ -424,6 +424,10 @@ void TestQuery::testYToI()
     QVERIFY(e.matchExpression.contains(QStringLiteral("angely")));
     QVERIFY(e.matchExpression.contains(QStringLiteral("angelyi")));
     QVERIFY(e.matchExpression.contains(QStringLiteral("angeli_padayut")));
+    const auto underscore = sql::expandSearch(QStringLiteral("ангелы_падают"), true);
+    QVERIFY(underscore.matchExpression.contains(QStringLiteral("angeli_padayut")));
+    QVERIFY(underscore.matchExpression.contains(QStringLiteral("angeli")));
+    QVERIFY(underscore.matchExpression.contains(QStringLiteral("padayut")));
     QVERIFY(sql::expandSearch(QStringLiteral("тайный город"), true).matchExpression.contains(QStringLiteral("taynyj")));
 }
 
