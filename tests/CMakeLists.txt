@@ -49,6 +49,7 @@ add_rats_test(test_tracker_cooldown)
 if(NOT RATS_SEARCH_USE_SYSTEM_LIBRATS)
     add_rats_test(test_v19_tcp)
     add_rats_test(test_v20_inbound)
+    add_rats_test(test_logging_v21_2)
 endif()
 
 # The single-instance guard lives in src/bootstrap (executable-only, not in
@@ -137,7 +138,7 @@ add_custom_target(check
 )
 
 if(TARGET test_v20_inbound)
-    add_dependencies(check test_v20_inbound test_v19_tcp)
+    add_dependencies(check test_v20_inbound test_v19_tcp test_logging_v21_2)
 endif()
 
 message(STATUS "")

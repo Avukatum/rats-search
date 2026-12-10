@@ -35,7 +35,7 @@ function Save-KRSnapshot([string]$DataDirectory, [string]$Folder, [string]$Phase
     if (Test-Path -LiteralPath $db -PathType Container) {
         try {
             Get-ChildItem -LiteralPath $db -File -Recurse -ErrorAction Stop | ForEach-Object {
-                [pscustomobject]@{ relativePath=$_.FullName.Substring($db.Length).TrimStart('\','/'); bytes=$_.Length; modifiedUtc=$_.LastWriteTimeUtc.ToString('o') }
+                [pscustomobject]@{ relativePath=$_.FullName.Substring($db.Length).TrimStart([char[]]@('\','/')); bytes=$_.Length; modifiedUtc=$_.LastWriteTimeUtc.ToString('o') }
             } | Export-Csv -LiteralPath (Join-Path $Folder ("db-$Phase.csv")) -NoTypeInformation -Encoding UTF8
         } catch { Write-Warning "Database inventory incomplete: $_" }
     }

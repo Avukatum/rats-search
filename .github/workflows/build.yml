@@ -38,6 +38,16 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Validate diagnostics scripts with Windows PowerShell
+        shell: powershell
+        run: |
+          foreach ($script in @("Start-Diagnostics.ps1","Stop-Diagnostics.ps1","diagnostics-common.ps1","monitor-diagnostics.ps1")) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Get-Location) ("scripts/" + $script)), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { throw ("PowerShell parse error in " + $script + ": " + ($errors -join "; ")) }
+          }
+
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@v1
         with:

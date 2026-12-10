@@ -12,6 +12,7 @@ $processCsv = Join-Path $SessionDirectory 'process.csv'
 $networkCsv = Join-Path $SessionDirectory 'network.csv'
 $ping = New-Object System.Net.NetworkInformation.Ping
 try {
+    [DateTimeOffset]::Now.ToString('o') | Set-Content -LiteralPath (Join-Path $SessionDirectory 'monitor.started') -Encoding ASCII
     while (-not (Test-Path -LiteralPath $stop)) {
         $now = [DateTimeOffset]::Now.ToString('o')
         $rows = foreach ($proc in @(Get-Process -Name KRSearch,RatsSearch,krsearchd,searchd -ErrorAction SilentlyContinue)) {
