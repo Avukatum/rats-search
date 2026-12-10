@@ -50,6 +50,7 @@ public:
     // Current application version
     static QString currentVersion();
     static QVersionNumber currentVersionNumber();
+    static QVersionNumber comparisonVersionNumber(const QString& version);
 
     // GitHub repository info
     void setRepository(const QString& owner, const QString& repo);

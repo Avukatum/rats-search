@@ -103,7 +103,17 @@ QString UpdateService::currentVersion()
 
 QVersionNumber UpdateService::currentVersionNumber()
 {
-    return QVersionNumber::fromString(RATSSEARCH_VERSION_STRING);
+    return comparisonVersionNumber(QStringLiteral(RATSSEARCH_VERSION_STRING));
+}
+
+QVersionNumber UpdateService::comparisonVersionNumber(const QString& version)
+{
+    QString value = version;
+    if (value.startsWith(QLatin1Char('v'))) value.remove(0, 1);
+    // Historical fork releases used 2.3.7.<fork version>. Do not map
+    // unprefixed upstream 2.3.7 itself to a fork release.
+    if (value.startsWith(QStringLiteral("2.3.7."))) value.remove(0, 6);
+    return QVersionNumber::fromString(value);
 }
 
 void UpdateService::setRepository(const QString& owner, const QString& repo)
@@ -301,7 +311,7 @@ void UpdateService::onCheckReplyFinished()
 
     // Compare versions
     QVersionNumber currentVer = currentVersionNumber();
-    QVersionNumber newVer = QVersionNumber::fromString(version);
+    QVersionNumber newVer = comparisonVersionNumber(version);
 
     qInfo() << "Current version:" << currentVer.toString() << "Latest version:" << newVer.toString();
 

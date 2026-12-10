@@ -332,6 +332,8 @@ lors de la création ou de l'import, cela se fait automatiquement.</translation>
 </context>
 <context>
     <name>MainWindow</name>
+    <message><source> (%1/h)</source><translation> (%1/h)</translation></message>
+    <message><source>Own DHT indexing: %1 torrents/hour; %2 new torrents in the last 10 seconds. Updated every second.</source><translation>Indexation DHT propre : %1 torrents/heure ; %2 nouveaux torrents dans les 10 dernières secondes. Actualisation chaque seconde.</translation></message>
     <message><source>Stopping</source><translation>Arrêt</translation></message>
     <message><source>Stop</source><translation>Arrêter</translation></message>
     <message><source>Refresh</source><translation>Actualiser</translation></message>

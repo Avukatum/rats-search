@@ -6,6 +6,7 @@
 #include "librats/util/logger.h"
 
 #include <algorithm>
+#include <QDebug>
 
 namespace rats {
 namespace common {
@@ -22,7 +23,11 @@ void applyLogSizeBudget(int totalMb)
     auto& logger = librats::Logger::getInstance();
     logger.set_log_rotation_size(perFile);
     logger.set_log_retention_count(kLogRetentionCount);
+    qInfo() << "Log budget applied totalMiB=" << budget << "perFileBytes=" << static_cast<quint64>(perFile)
+            << "archives=" << kLogRetentionCount;
 }
+
+bool metadataDetailEnabled() { return librats::Logger::getInstance().metadata_detail_enabled(); }
 
 } // namespace common
 } // namespace rats

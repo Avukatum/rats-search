@@ -5,6 +5,8 @@
 #include "common/crawler_limits.h"
 #include "common/crawler_diagnostics.h"
 #include "common/retry_history.h"
+#include "common/index_rate_window.h"
+#include <tuple>
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -32,6 +34,7 @@ public:
     bool start();
     void stop();
     bool isRunning() const;
+    std::optional<qint64> recentIndexCount();
     void setWalkInterval(int intervalMs);
     void setMetadataLimits(int timeoutSecs, int concurrency);
     void setDiscoveryMode(int timeoutSecs, int concurrency, int queueSize,
@@ -144,6 +147,16 @@ private:
     std::map<QString, unsigned> observed_;
     quint64 observationEpoch_ = 0;
     QElapsedTimer statsTimer_;
+    QElapsedTimer indexRateClock_;
+    common::IndexRateWindow indexRate_;
+    struct MetadataResultStats {
+        quint64 count=0, waitMs=0, fetchMs=0, maxFetchMs=0;
+        std::array<quint64,6> latency{};
+    };
+    // Source, original deadline, attempt bucket, outcome. Fixed finite key space.
+    std::map<std::tuple<int,int,unsigned,int>, MetadataResultStats> metadataResults_;
+    QElapsedTimer metadataReportClock_;
+    void reportMetadataResults();
     KnownHashFilter knownHashFilter_;
 };
 } // namespace rats::net

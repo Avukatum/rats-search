@@ -332,6 +332,8 @@ or they will be added automatically when you create or import a torrent.</source
 </context>
 <context>
     <name>MainWindow</name>
+    <message><source> (%1/h)</source><translation> (%1/小时)</translation></message>
+    <message><source>Own DHT indexing: %1 torrents/hour; %2 new torrents in the last 10 seconds. Updated every second.</source><translation>本地 DHT 索引：每小时 %1 个种子；过去 10 秒新增 %2 个种子。每秒更新。</translation></message>
     <message><source>Stopping</source><translation>正在停止</translation></message>
     <message><source>Stop</source><translation>停止</translation></message>
     <message><source>Refresh</source><translation>刷新</translation></message>

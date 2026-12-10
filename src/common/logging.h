@@ -25,6 +25,7 @@ inline constexpr int kLogRetentionCount = 4;
 // logMaxSizeMb, so changing the setting takes effect without a restart.
 // totalMb is clamped to [kMinLogMaxSizeMb, kMaxLogMaxSizeMb].
 void applyLogSizeBudget(int totalMb);
+bool metadataDetailEnabled();
 
 } // namespace common
 } // namespace rats

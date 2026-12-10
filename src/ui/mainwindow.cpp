@@ -102,6 +102,7 @@
 #include <QTableView>
 #include <QTextEdit>
 #include <QTimer>
+#include <QLocale>
 #include <QToolButton>
 #include <QUrl>
 #include <QUrlQuery>
@@ -532,6 +533,10 @@ void MainWindow::setupStatusBar()
     statusUpdateTimer_ = new QTimer(this);
     connect(statusUpdateTimer_, &QTimer::timeout, this, &MainWindow::updateNetworkStatus);
     statusUpdateTimer_->start(30000);
+    auto* indexRateTimer = new QTimer(this);
+    indexRateTimer->setTimerType(Qt::PreciseTimer);
+    connect(indexRateTimer, &QTimer::timeout, this, &MainWindow::refreshSpiderStatus);
+    indexRateTimer->start(1000);
 }
 
 void MainWindow::showStatusMessage(const QString& message, int timeoutMs)
@@ -2025,7 +2030,19 @@ void MainWindow::refreshSpiderStatus()
     // "Active" is emitted with nobody connected yet.
     auto* crawler = app_ ? app_->crawler() : nullptr;
     const bool running = crawler && crawler->isRunning();
-    spiderStatusLabel->setText(tr("🕷️ Spider: %1").arg(running ? tr("Active") : tr("Stopped")));
+    QString status = tr("🕷️ Spider: %1").arg(running ? tr("Active") : tr("Stopped"));
+    QString tooltip;
+    if (running) {
+        if (const auto count = crawler->recentIndexCount()) {
+            const QLocale locale;
+            const auto rate = locale.toString(rats::common::IndexRateWindow::hourly(*count));
+            status += tr(" (%1/h)").arg(rate);
+            tooltip = tr("Own DHT indexing: %1 torrents/hour; %2 new torrents in the last 10 seconds. Updated every second.")
+                .arg(rate, locale.toString(*count));
+        }
+    }
+    spiderStatusLabel->setText(status);
+    spiderStatusLabel->setToolTip(tooltip);
 }
 
 void MainWindow::paintP2PIndicator()

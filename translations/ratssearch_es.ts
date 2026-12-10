@@ -332,6 +332,8 @@ al crear o importar un torrent se añaden automáticamente.</translation>
 </context>
 <context>
     <name>MainWindow</name>
+    <message><source> (%1/h)</source><translation> (%1/h)</translation></message>
+    <message><source>Own DHT indexing: %1 torrents/hour; %2 new torrents in the last 10 seconds. Updated every second.</source><translation>Indexación DHT propia: %1 torrents/hora; %2 torrents nuevos en los últimos 10 segundos. Actualización cada segundo.</translation></message>
     <message><source>Stopping</source><translation>Deteniendo</translation></message>
     <message><source>Stop</source><translation>Detener</translation></message>
     <message><source>Refresh</source><translation>Actualizar</translation></message>

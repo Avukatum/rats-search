@@ -3,6 +3,8 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
+#include <QFileInfo>
+#include <QTimer>
 #include <QSettings>
 #include <QStandardPaths>
 
@@ -146,7 +148,7 @@ static QString resolveDataDirectory(QCommandLineParser& parser, const QCommandLi
     return dataDir;
 }
 
-static void configureLogging(const QString& dataDir)
+static void configureLogging(const QString& dataDir, bool consoleMode)
 {
     auto& logger = librats::Logger::getInstance();
     const QString logFilePath = dataDir + QStringLiteral("/rats-search.log");
@@ -157,6 +159,14 @@ static void configureLogging(const QString& dataDir)
     rats::common::applyLogSizeBudget(rats::common::kDefaultLogMaxSizeMb);
     logger.set_rotate_on_startup(true); // must precede set_file_logging_enabled()
     logger.set_file_logging_enabled(true);
+    logger.set_buffered_file_logging(true);
+    logger.set_metadata_detail_enabled(QFileInfo::exists(dataDir + QStringLiteral("/krats-detailed-logging.flag")));
+#ifdef NDEBUG
+    logger.set_console_logging_enabled(consoleMode);
+#else
+    Q_UNUSED(consoleMode);
+#endif
+    qInfo() << "Metadata detail logging:" << logger.metadata_detail_enabled();
 #ifdef NDEBUG
     logger.set_log_level(qEnvironmentVariableIntValue("RATS_DEBUG") == 1
             ? librats::LogLevel::DEBUG : librats::LogLevel::INFO);
@@ -295,7 +305,19 @@ int main(int argc, char* argv[])
     }
 
     migrateLegacyDatabase(dataDir); // one-time v1.x -> v2.0 import
-    configureLogging(dataDir);
+    configureLogging(dataDir, consoleMode);
+    QTimer loggingTimer;
+    const QString detailFlag = dataDir + QStringLiteral("/krats-detailed-logging.flag");
+    QObject::connect(&loggingTimer, &QTimer::timeout, qapp.get(), [detailFlag] {
+        auto& logger = librats::Logger::getInstance();
+        const bool enabled = QFileInfo::exists(detailFlag);
+        if (enabled != logger.metadata_detail_enabled()) {
+            logger.set_metadata_detail_enabled(enabled);
+            qInfo() << "Metadata detail logging:" << enabled;
+        }
+        logger.flush();
+    });
+    loggingTimer.start(1000);
 
     rats::app::Application::Options options;
     options.dataDirectory = dataDir;

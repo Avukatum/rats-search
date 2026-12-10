@@ -1,4 +1,5 @@
 #include "net/crawler.h"
+#include "common/logging.h"
 
 #include "net/librats_convert.h"
 #include "net/p2p_transport.h"
@@ -40,7 +41,7 @@ Crawler::Crawler(P2PTransport* transport, QObject* parent)
     connect(metadataQueueTimer_, &QTimer::timeout, this, &Crawler::processMetadataQueue);
 }
 
-Crawler::~Crawler() { stop(); }
+Crawler::~Crawler() { stop(); reportMetadataResults(); }
 
 const char* Crawler::sourceName(Source source)
 {
@@ -89,6 +90,9 @@ bool Crawler::start()
     if (!enabled_[Announce] && !enabled_[GetPeers] && !enabled_[Sample]) return false;
     if (appliedSpiderPoolSize_ != spiderPoolSize_) applySpiderPoolCapacity();
     running_ = true;
+    indexRateClock_.start();
+    indexRate_.start();
+    if (!metadataReportClock_.isValid()) metadataReportClock_.start();
     loadTimer_.start();
     lastLoadNs_ = 0;
     beginMode();
@@ -124,6 +128,8 @@ void Crawler::stop()
     if (!running_) return;
     accountLoad();
     running_ = false;
+    indexRate_.stop();
+    indexRateClock_.invalidate();
     walkTimer_->stop();
     ignoreTimer_->stop();
     metadataQueueTimer_->stop();
@@ -143,6 +149,12 @@ void Crawler::stop()
 }
 
 bool Crawler::isRunning() const { return running_; }
+
+std::optional<qint64> Crawler::recentIndexCount()
+{
+    if (!running_) return std::nullopt;
+    return indexRate_.count(indexRateClock_.elapsed());
+}
 
 void Crawler::setWalkInterval(int intervalMs)
 {
@@ -294,8 +306,29 @@ void Crawler::accountLoad()
               enabled_[Sample] && queues_[Sample].size() >= size_t(common::samplePauseThreshold(metadataQueueSize_)));
 }
 
+void Crawler::reportMetadataResults()
+{
+    if (!metadataReportClock_.isValid()) return;
+    const auto span = metadataReportClock_.restart();
+    static const char* reasons[] = {"ok","timeout","shutdown","notRunning","invalidHash",
+                                    "alreadyActive","cancelled","verification","activeEnded","other"};
+    for (const auto& entry : metadataResults_) {
+        const auto& [source, timeoutMs, bucket, reason] = entry.first;
+        const auto& s = entry.second;
+        qInfo().noquote() << "Crawler metadata aggregate" << "spanMs=" << span
+            << "epochAtReport=" << modeEpoch_ << "source=" << sourceName(static_cast<Source>(source))
+            << "timeoutMs=" << timeoutMs << "attemptBucket=" << bucket+1 << "reason=" << reasons[reason]
+            << "count=" << s.count << "waitSumMs=" << s.waitMs << "fetchSumMs=" << s.fetchMs
+            << "fetchMaxMs=" << s.maxFetchMs << "le1s=" << s.latency[0] << "le5s=" << s.latency[1]
+            << "le10s=" << s.latency[2] << "le20s=" << s.latency[3]
+            << "le60s=" << s.latency[4] << "gt60s=" << s.latency[5];
+    }
+    metadataResults_.clear();
+}
+
 void Crawler::reportDiagnostics(bool modeOnly)
 {
+    reportMetadataResults();
     accountLoad();
     static constexpr const char* names[] = {
         "received", "queued", "started", "ok", "failed", "indexed", "indexExisting", "indexFiltered", "indexError",
@@ -382,12 +415,14 @@ void Crawler::reportDiagnostics(bool modeOnly)
 void Crawler::recordIndexResult(int source, bool success, bool alreadyExists, bool filtered)
 {
     if (source < 0 || source >= SourceCount) return;
+    if (running_) indexRate_.record(indexRateClock_.elapsed(), source, success, alreadyExists, filtered);
     count(static_cast<Source>(source), success ? (alreadyExists ? IndexExisting : Indexed)
                                                : (filtered ? IndexFiltered : IndexError));
 }
 
 void Crawler::onIgnoreToggle()
 {
+    if (running_) indexRate_.prune(indexRateClock_.elapsed());
     if (running_ && statsTimer_.isValid() && statsTimer_.elapsed() >= 60000) {
         statsTimer_.restart();
         reportDiagnostics();
@@ -566,13 +601,31 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
         const bool ok = success && info.is_valid();
         const auto fetchMs = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - startedAt).count();
-        qInfo() << "Crawler metadata result" << sourceName(source) << hash
-                << (ok ? "ok" : "failed") << "waitMs" << static_cast<qint64>(waitMs)
-                << "fetchMs" << static_cast<qint64>(fetchMs) << "timeoutMs" << timeoutMs << "attempt" << attempt;
         const bool cancelled = !ok && (error == "shutting down" || error == "bittorrent not running" || error == "invalid info hash");
-        if (!ok) qInfo() << "Failed to get metadata for" << hash << ":" << QString::fromStdString(error);
+        const int reason = ok ? 0 : error == "metadata timeout" ? 1 :
+            error == "shutting down" ? 2 : error == "bittorrent not running" ? 3 :
+            error == "invalid info hash" ? 4 : error == "torrent already active" ? 5 :
+            error == "metadata cancelled" ? 6 : error == "metadata verification retry limit" ? 7 :
+            error == "active torrent ended without metadata" ? 8 : 9;
+        if (common::metadataDetailEnabled()) {
+            qInfo() << "Crawler metadata result" << sourceName(source) << hash
+                    << (ok ? "ok" : "failed") << "waitMs" << static_cast<qint64>(waitMs)
+                    << "fetchMs" << static_cast<qint64>(fetchMs) << "timeoutMs" << timeoutMs
+                    << "attempt" << attempt << "startedEpoch" << startedEpoch;
+            if (!ok) qInfo() << "Failed to get metadata for" << hash << ":" << QString::fromStdString(error);
+        } else if (reason == 9) {
+            qWarning() << "Crawler unexpected metadata failure:" << QString::fromStdString(error);
+        }
         const domain::Torrent torrent = ok ? toDomainTorrent(hash, info, peerIp, int(peerPort)) : domain::Torrent{};
-        QMetaObject::invokeMethod(this, [this, source, hash, ok, torrent, startedEpoch, retryBucket, fetchMs, cancelled] {
+        QMetaObject::invokeMethod(this, [this, source, hash, ok, torrent, startedEpoch, retryBucket, fetchMs, cancelled, reason, timeoutMs, waitMs] {
+            if (!metadataReportClock_.isValid()) metadataReportClock_.start();
+            auto& aggregate = metadataResults_[{source, timeoutMs, retryBucket, reason}];
+            ++aggregate.count;
+            aggregate.waitMs += static_cast<quint64>(waitMs);
+            aggregate.fetchMs += static_cast<quint64>(fetchMs);
+            aggregate.maxFetchMs = qMax(aggregate.maxFetchMs, static_cast<quint64>(fetchMs));
+            ++aggregate.latency[fetchMs <= 1000 ? 0 : fetchMs <= 5000 ? 1 :
+                fetchMs <= 10000 ? 2 : fetchMs <= 20000 ? 3 : fetchMs <= 60000 ? 4 : 5];
             auto& retry = retryStats_[source][retryBucket];
             retry.fetchMs += static_cast<quint64>(fetchMs);
             if (ok) ++retry.ok;
@@ -581,7 +634,7 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
             accountLoad();
             if (modeOpen_ && startedEpoch != modeEpoch_) {
                 ++(ok ? modeCarryOk_[source] : modeCarryFailed_[source]);
-                qInfo() << "Crawler mode crossing" << sourceName(source) << hash
+                if (common::metadataDetailEnabled()) qInfo() << "Crawler mode crossing" << sourceName(source) << hash
                         << "startedEpoch=" << startedEpoch << "completedEpoch=" << modeEpoch_
                         << "ok=" << ok;
             }
@@ -626,7 +679,7 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
 void Crawler::onMetadataReceived(const rats::domain::Torrent& torrent, Source source)
 {
     ++discoveredCount_;
-    qInfo() << "Discovered torrent metadata:" << torrent.name << "(" << torrent.hash << ")";
+    if (common::metadataDetailEnabled()) qInfo() << "Discovered torrent metadata:" << torrent.name << "(" << torrent.hash << ")";
     emit discovered(torrent, static_cast<int>(source));
 }
 } // namespace rats::net

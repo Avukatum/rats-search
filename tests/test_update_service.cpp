@@ -79,7 +79,7 @@ void TestUpdateService::testCurrentVersion_notEmpty()
 void TestUpdateService::testCurrentVersion_validFormat()
 {
     const QString version = UpdateService::currentVersion();
-    QRegularExpression versionRegex("^\\d+\\.\\d+\\.\\d+(\\.\\d+){0,2}(-[a-zA-Z0-9]+)?$");
+    QRegularExpression versionRegex("^\\d+\\.\\d+(\\.\\d+){0,3}(-[a-zA-Z0-9]+)?$");
     QVERIFY2(versionRegex.match(version).hasMatch(),
         qPrintable(QString("Version '%1' doesn't match version pattern").arg(version)));
 }
@@ -92,15 +92,15 @@ void TestUpdateService::testCurrentVersionNumber_valid()
 void TestUpdateService::testCurrentVersionNumber_components()
 {
     const QVersionNumber version = UpdateService::currentVersionNumber();
-    QVERIFY2(version.segmentCount() >= 3,
-        qPrintable(QString("Expected at least 3 segments, got %1").arg(version.segmentCount())));
+    QCOMPARE(version.segmentCount(), 2);
     QVERIFY(version.majorVersion() >= 0);
     QVERIFY(version.minorVersion() >= 0);
-    QVERIFY(version.microVersion() >= 0);
     // Qt must keep the maintenance component, not truncate v21.1 to v21.
     QCOMPARE(version.toString(), UpdateService::currentVersion().section('-', 0, 0));
-    QVERIFY(QVersionNumber::fromString(QStringLiteral("2.3.7.21.1"))
-        > QVersionNumber::fromString(QStringLiteral("2.3.7.21")));
+    QVERIFY(UpdateService::comparisonVersionNumber("21.2") > UpdateService::comparisonVersionNumber("2.3.7.21.1"));
+    QCOMPARE(UpdateService::comparisonVersionNumber("v2.3.7.21.2"), UpdateService::comparisonVersionNumber("21.2"));
+    QVERIFY(UpdateService::comparisonVersionNumber("2.3.7.21.1") > UpdateService::comparisonVersionNumber("2.3.7.21"));
+    QCOMPARE(UpdateService::comparisonVersionNumber("2.3.7").toString(), QStringLiteral("2.3.7"));
 }
 
 // ============================================================================
