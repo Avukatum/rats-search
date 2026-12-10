@@ -26,7 +26,7 @@
 
 ## v21.1 — подтверждённая сборка
 
-[Windows CI 48463819589](https://github.com/Avukatum/rats-search/actions/runs/48463819589), 6120bf4f8afb37978d3370cf7e8db7c461c697d5, success (build/tests/package/upload), KRatsSearch.zip 82164175 bytes, artifact SHA256 7ac0cf22200456b3cb88e72e3ef9d571f6065075362be7f76eacfaf6a272ae5f (digest Actions artifact). Linux/release skipped; натурная стабильность не подтверждена. Короткая нумерация утверждена для следующей сборки, не реализована. [Текущее ТЗ](docs/CURRENT_TASK.md).
+[Windows CI 48463819589](https://github.com/Avukatum/rats-search/actions/runs/48463819589), 6120bf4f8afb37978d3370cf7e8db7c461c697d5, success (build/tests/package/upload), KRatsSearch.zip 82164175 bytes, artifact SHA256 7ac0cf22200456b3cb88e72e3ef9d571f6065075362be7f76eacfaf6a272ae5f (digest Actions artifact). Linux/release skipped; натурный тест 10.12.2026 (40 слотов, 7.9 ч) подтвердил omit p по счётчикам и 20923 indexed, но повторная сетевая деградация не позволяет подтвердить долгосрочную стабильность. [Отчёт](docs/experiments/v21.1.md). Короткая нумерация утверждена для следующей сборки, не реализована. [Текущее ТЗ](docs/CURRENT_TASK.md).
 
 ## Реорганизация документации
 
