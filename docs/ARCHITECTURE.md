@@ -10,7 +10,7 @@
 - src/services: IndexingService, SearchService, TrackerService, ReplicationService, FeedService, DownloadService, DatabaseImporter/Exporter/Sync, MigrationService, FavoritesStore (в src/app). Не заводить параллельный индексатор.
 - src/data: Database, Manticore, TorrentRepository, FeedRepository, query, row_id; SQL-ошибки отличаются от пустых результатов.
 - src/peer/peer_api.cpp: обмен с Rats peers; src/rest/api_router.cpp: общая поверхность REST/WebSocket.
-- src/librats: git submodule. Node объединяет BitTorrent/DHT и Rats overlay; нельзя остановить весь Node для выключения overlay на ходу. [Сетевые механизмы библиотеки](https://github.com/Avukatum/librats/blob/b0130d8c5b773fca573c8f99fa8c9f3f8503/docs/KRATS_NETWORK.md).
+- src/librats: git submodule. Node объединяет BitTorrent/DHT и Rats overlay; нельзя остановить весь Node для выключения overlay на ходу. [Сетевые механизмы библиотеки](https://github.com/Avukatum/librats/blob/b0130d8c5b773fca573c8f99fa8c9f8c9d3f8503/docs/KRATS_NETWORK.md).
 
 ## Потоки данных
 1. DHT → callbacks announce/get_peers/BEP51 → Crawler admission/dedup/queue → TorrentEngine → проверенные BEP9 metadata → IndexingService/FilterPolicy → TorrentRepository → Manticore.

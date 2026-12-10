@@ -1,6 +1,6 @@
 # Тестирование и диагностика
 
-[Тесты Qt](../tests/README.md), [отчёты](experiments/README.md), [проблемы](KNOWN_ISSUES.md), [сетевые счётчики librats](https://github.com/Avukatum/librats/blob/b0130d8c5b773fca573c8f99fa8c9f3f8503/docs/KRATS_NETWORK.md).
+[Тесты Qt](../tests/README.md), [отчёты](experiments/README.md), [проблемы](KNOWN_ISSUES.md), [сетевые счётчики librats](https://github.com/Avukatum/librats/blob/b0130d8c5b773fca573c8f99fa8c9f8c9d3f8503/docs/KRATS_NETWORK.md).
 
 ## Приёмка и границы доказательств
 Проверка кода ≠ сборка ≠ CTest ≠ GUI ≠ натурная стабильность. Фиксировать версию, SHA приложения/библиотеки, gitlink, run ID, артефакт, ОС, уровень логирования, профиль настроек, DB size, условия сети. Не повторять старый workflow для нового HEAD. Windows CI 48463819589 (6120bf4) успешен: configure/build/tests/ZIP; Linux и release skipped. Первоначальный v21.1 CI 48462090690 21/23, ошибки test_update_service и test_manticore_queries; исправлены тесты, не отключены. Не заявлять отдельный CTest librats или Ubuntu, если не выполнялись.
