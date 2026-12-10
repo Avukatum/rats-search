@@ -61,7 +61,7 @@
 | [1048–1058](DEVELOPMENT-v21.1-original.md#L1048-L1058) | [ROADMAP.md](../../ROADMAP.md) | Перспективы и старый handoff; актуальный DEVELOPMENT. |
 | [1059–1079](DEVELOPMENT-v21.1-original.md#L1059-L1079) | [CHANGELOG.KRATS.md](../../CHANGELOG.KRATS.md) | Окончательная реализация v20; NETWORK, DESIGN, librats, TESTING; точные SHA и проверки в архиве. |
 | [1080–1084](DEVELOPMENT-v21.1-original.md#L1080-L1084) | [TESTING.md](../TESTING.md) | Локальный рабочий каталог и протокол сбора. |
-| [1085–1100](DEVELOPMENT-v21.1-original.md#L1085-L1100) | [DATABASE.md](../DATABASE.md) | Инцидент и RAM recovery; прежние разрешения/планы исторические. |
+| [1085–1100](DEVELOPMENT-v21.1-original.md#L1085-L1100) | [DATABASE.md](../DATABASE.md) | Инцидент и RAM recovery; также дословный блок в [experiments/v20.md](../experiments/v20.md), прежние разрешения/планы исторические. |
 | [1101–1107](DEVELOPMENT-v21.1-original.md#L1101-L1107) | [ADR-0011.md](../decisions/ADR-0011.md) | UI exact v21, отменён. |
 | [1108–1125](DEVELOPMENT-v21.1-original.md#L1108-L1125) | [v20.md](../experiments/v20.md) | Дословно. |
 | [1126–1136](DEVELOPMENT-v21.1-original.md#L1126-L1136) | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) | Сетевая среда/гипотеза; BEP10 ADR-0010. |

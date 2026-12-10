@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="resources/images/icon.png" alt="KRats Search" width="160">
+</p>
+
 # KRats Search
 
 Независимый форк [Rats Search](https://github.com/librats/rats-search) — децентрализованный поиск BitTorrent с локальной DHT-индексацией и встроенным торрент-клиентом. Благодарность [DEgITx](https://github.com/DEgITx) и всем разработчикам оригинального проекта. [MIT](LICENSE).
