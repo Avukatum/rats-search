@@ -126,6 +126,8 @@ void TorrentRepository::bumpStatistics(qint64 torrents, qint64 files, qint64 tot
     emit statisticsChanged(now.torrents, now.files, now.totalSize);
 }
 
+bool TorrentRepository::writable() const { return db_ && !db_->writesBlocked(); }
+
 bool TorrentRepository::primaryTablesAvailable()
 {
     bool torrentsOk = false, filesOk = false;

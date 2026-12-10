@@ -345,7 +345,7 @@ bool Application::start()
                 d_->config->setBackupRequested(false);
                 d_->config->save();
             }
-            if (!backup.ok && !d_->backupCancel.cancelled()) {
+            if (!backup.ok && backup.error != QStringLiteral("Backup cancelled")) {
                 d_->backupError = backup.error;
                 qWarning() << "[Backup] failed:" << backup.error;
             }

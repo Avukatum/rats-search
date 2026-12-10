@@ -53,6 +53,7 @@ public:
     bool primeFromDatabase();
     // SQL success, not row count, determines whether the primary tables serve.
     bool primaryTablesAvailable();
+    bool writable() const;
 
     // What a hash resolves to before a write touches the table.
     struct RowSlot {

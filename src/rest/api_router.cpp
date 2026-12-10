@@ -348,6 +348,7 @@ void ApiRouter::exactLookup(const QJsonObject& params, const ResultCallback& res
         return;
     }
     if (!params["allowNetwork"].toBool(true)) { respond(Result::failure(tr("Torrent not in local index; search again to fetch metadata"))); return; }
+    if (!app_->databaseHealthy()) { respond(Result::failure(tr("Database writes are blocked"))); return; }
     if (!exactHash_.isEmpty() && exactHash_==hash) {
         if (exactWaiters_.size()>=32) {
             respond(Result::failure(tr("Another metadata lookup is running")));

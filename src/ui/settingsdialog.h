@@ -57,6 +57,8 @@ private:
     QWidget* createIndexerTab();
     QWidget* createFiltersTab();
     QWidget* createStorageTab();
+    QWidget* createBackupTab();
+    void importVerifiedBackup();
     QWidget* wrapInScrollArea(QWidget* content);
     void installScrollGuard(QWidget* container);
     void loadSettings();
@@ -150,6 +152,12 @@ private:
 
     // Database
     QLineEdit* dataPathEdit_;
+    QCheckBox* backupEnabled_;
+    QComboBox* backupInterval_;
+    QComboBox* backupRetention_;
+    QLineEdit* backupPath_;
+    QCheckBox* backupRequested_;
+    QLabel* backupLast_;
 
     // Downloads
     QLineEdit* downloadPathEdit_;
