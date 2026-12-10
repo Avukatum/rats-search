@@ -2,6 +2,7 @@
 #define RATS_NET_SWARM_SCRAPER_H
 
 #include "net/scrape_queue.h"
+#include "common/bep33_diagnostics.h"
 #include "net/tracker_cooldown.h"
 #include "net/p2p_transport.h"
 
@@ -46,7 +47,7 @@ public:
 
     void setDhtTransport(P2PTransport* transport) { dhtTransport_ = transport; }
     void setTrackerChecksEnabled(bool enabled);
-    void setBep33Enabled(bool enabled) { bep33Enabled_ = enabled; }
+    void setBep33Enabled(bool enabled);
 
     // Request a scrape of the built-in tracker list for a torrent. `infoHash`
     // must be a 40-char hex string. Non-blocking: on success scraped() is emitted
@@ -95,6 +96,9 @@ private:
     QMutex trackerStatsMutex_;
     std::array<TrackerStats, kPublicTrackerCount> trackerStats_{};
     QTimer* trackerStatsTimer_ = nullptr;
+    QTimer* bep33StatsTimer_ = nullptr;
+    common::Bep33DiagnosticTotals bep33Stats_;
+    void reportBep33Stats(const char* phase);
 
     static constexpr int kInfoHashHexLength = 40; // 20-byte hash as hex
     static constexpr int kMaxPoolThreads = 16; // announce worker threads

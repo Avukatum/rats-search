@@ -1,4 +1,5 @@
 #include "net/swarm_scraper.h"
+#include "common/logging.h"
 
 #include <QDebug>
 #include <QMutex>
@@ -121,6 +122,9 @@ SwarmScraper::SwarmScraper(QObject* parent)
     trackerStatsTimer_->setInterval(5 * 60 * 1000);
     connect(trackerStatsTimer_, &QTimer::timeout, this, [this] { reportTrackerStats("periodic"); });
     if (trackerChecksEnabled_) trackerStatsTimer_->start();
+    bep33StatsTimer_ = new QTimer(this);
+    connect(bep33StatsTimer_, &QTimer::timeout, this, [this] { reportBep33Stats("periodic"); });
+    bep33StatsTimer_->start(60000);
 }
 
 SwarmScraper::~SwarmScraper()
@@ -137,6 +141,27 @@ void SwarmScraper::setTrackerChecksEnabled(bool enabled)
         reportTrackerStats("enabled");
         trackerStatsTimer_->start();
     } else trackerStatsTimer_->stop();
+}
+
+void SwarmScraper::setBep33Enabled(bool enabled)
+{
+    if (bep33Enabled_ == enabled) return;
+    bep33Enabled_ = enabled;
+    reportBep33Stats(enabled ? "enabled" : "disabled");
+}
+
+void SwarmScraper::reportBep33Stats(const char* phase)
+{
+    const auto& s = bep33Stats_;
+    if (!s.requested && !s.noFuture) return;
+    qInfo().noquote() << "BEP33 totals phase=" << phase << "scope=process"
+        << "requested=" << s.requested << "returned=" << s.returned
+        << "withResponse=" << s.withResponse << "responsesTotal=" << s.responsesTotal
+        << "noFuture=" << s.noFuture << "futureError=" << s.futureError
+        << "disabledDiscarded=" << s.disabledDiscarded << "shutdownDiscarded=" << s.shutdownDiscarded
+        << "pending=" << dhtPending_.size()
+        << "seedZero=" << s.seeders.zero << "seedPositive=" << s.seeders.positive << "seedUnknown=" << s.seeders.unknown
+        << "leechZero=" << s.leechers.zero << "leechPositive=" << s.leechers.positive << "leechUnknown=" << s.leechers.unknown;
 }
 
 void SwarmScraper::reportTrackerStats(const char* phase)
@@ -188,7 +213,9 @@ void SwarmScraper::stop()
 {
     if (stopping_.exchange(true)) return;
     trackerStatsTimer_->stop();
+    bep33StatsTimer_->stop();
     queue_.clear();
+    bep33Stats_.shutdownDiscarded += static_cast<quint64>(dhtPending_.size());
     dhtPending_.clear();
     // Drop tasks that have not started yet, then wait for the running announces to
     // finish. In-flight tasks check stopping_ before each announce, so they bail
@@ -197,6 +224,7 @@ void SwarmScraper::stop()
     threadPool_.clear();
     threadPool_.waitForDone();
     reportTrackerStats("final");
+    reportBep33Stats("final");
 }
 
 // ============================================================================
@@ -241,8 +269,9 @@ void SwarmScraper::startDhtScrape(const QString& infoHash)
     auto future = dhtTransport_->requestDhtCounts(infoHash);
     if (future.valid()) {
         dhtPending_.insert(infoHash, PendingDht { std::move(future) });
-        qInfo() << "BEP33: statistics requested" << infoHash;
-    }
+        ++bep33Stats_.requested;
+        if (common::metadataDetailEnabled()) qInfo() << "BEP33: statistics requested" << infoHash;
+    } else ++bep33Stats_.noFuture;
 }
 
 void SwarmScraper::startScrape(const QString& infoHash)
@@ -373,14 +402,16 @@ void SwarmScraper::onScrapeFinished(const QString& infoHash, bool success, int s
     // blocking the GUI. librats resolves subscribers on completion or deadline,
     // and destruction of the DHT client breaks any outstanding promises.
     // Disabling the feature must not keep the tracker result waiting for DHT.
-    if (!bep33Enabled_) dhtPending_.remove(infoHash);
+    if (!bep33Enabled_ && dhtPending_.remove(infoHash)) ++bep33Stats_.disabledDiscarded;
     auto it = dhtPending_.find(infoHash);
     if (it != dhtPending_.end()) {
         if (it->future.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
             try {
                 const auto counts = it->future.get();
-                qInfo() << "BEP33:" << infoHash << "responses" << counts.responses
-                        << "seeders" << counts.seeders << "leechers" << counts.leechers;
+                bep33Stats_.observe(static_cast<quint64>(counts.responses), counts.seeders, counts.leechers);
+                if (common::metadataDetailEnabled())
+                    qInfo() << "BEP33:" << infoHash << "responses" << counts.responses
+                            << "seeders" << counts.seeders << "leechers" << counts.leechers;
                 if (observations && bep33Enabled_ && counts.responses > 0) {
                     QMutexLocker lock(&trackerStatsMutex_);
                     for (int i=0; i<kPublicTrackerCount; ++i) {
@@ -404,7 +435,8 @@ void SwarmScraper::onScrapeFinished(const QString& infoHash, bool success, int s
                     success = true;
                 }
             } catch (const std::future_error&) {
-                qInfo() << "BEP33: lookup ended without result" << infoHash;
+                ++bep33Stats_.futureError;
+                if (common::metadataDetailEnabled()) qInfo() << "BEP33: lookup ended without result" << infoHash;
             }
         } else {
             QTimer::singleShot(200, this, [this, infoHash, success, seeders, leechers, completed, observations] {
