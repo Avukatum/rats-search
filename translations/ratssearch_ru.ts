@@ -333,7 +333,7 @@ or they will be added automatically when you create or import a torrent.</source
 <context>
     <name>MainWindow</name>
     <message><source> (%1/h)</source><translation> (%1/ч)</translation></message>
-    <message><source>Own DHT indexing: %1 torrents/hour; %2 new torrents in the last 10 seconds. Updated every second.</source><translation>Собственная DHT-индексация: %1 торрентов/час; %2 новых торрентов за последние 10 секунд. Обновляется каждую секунду.</translation></message>
+    <message><source>Own DHT indexing: %1 torrents/hour; %2 new torrents over %3 seconds (rolling window: 60 seconds). Updated every second.</source><translation>Собственная DHT-индексация: %1 торрентов/час; %2 новых торрентов за %3 с (скользящее окно: 60 с). Обновляется каждую секунду.</translation></message>
     <message><source>Stopping</source><translation>Остановка</translation></message>
     <message><source>Stop</source><translation>Остановить</translation></message>
     <message><source>Refresh</source><translation>Обновить</translation></message>

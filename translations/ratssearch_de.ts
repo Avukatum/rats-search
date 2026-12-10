@@ -333,7 +333,7 @@ beim Erstellen oder Importieren geschieht das automatisch.</translation>
 <context>
     <name>MainWindow</name>
     <message><source> (%1/h)</source><translation> (%1/h)</translation></message>
-    <message><source>Own DHT indexing: %1 torrents/hour; %2 new torrents in the last 10 seconds. Updated every second.</source><translation>Eigene DHT-Indexierung: %1 Torrents/Stunde; %2 neue Torrents in den letzten 10 Sekunden. Aktualisierung jede Sekunde.</translation></message>
+    <message><source>Own DHT indexing: %1 torrents/hour; %2 new torrents over %3 seconds (rolling window: 60 seconds). Updated every second.</source><translation>Eigene DHT-Indexierung: %1 Torrents/Stunde; %2 neue Torrents in %3 Sekunden (gleitendes Fenster: 60 Sekunden). Aktualisierung jede Sekunde.</translation></message>
     <message><source>Stopping</source><translation>Stoppt</translation></message>
     <message><source>Stop</source><translation>Stoppen</translation></message>
     <message><source>Refresh</source><translation>Aktualisieren</translation></message>

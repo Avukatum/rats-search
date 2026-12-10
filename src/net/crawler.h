@@ -34,7 +34,7 @@ public:
     bool start();
     void stop();
     bool isRunning() const;
-    std::optional<qint64> recentIndexCount();
+    std::optional<common::IndexRateWindow::Sample> recentIndexRate();
     void setWalkInterval(int intervalMs);
     void setMetadataLimits(int timeoutSecs, int concurrency);
     void setDiscoveryMode(int timeoutSecs, int concurrency, int queueSize,

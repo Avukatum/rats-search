@@ -333,7 +333,7 @@ or they will be added automatically when you create or import a torrent.</source
 <context>
     <name>MainWindow</name>
     <message><source> (%1/h)</source><translation> (%1/시간)</translation></message>
-    <message><source>Own DHT indexing: %1 torrents/hour; %2 new torrents in the last 10 seconds. Updated every second.</source><translation>자체 DHT 인덱싱: 시간당 토렌트 %1개, 최근 10초 동안 새 토렌트 %2개. 매초 갱신.</translation></message>
+    <message><source>Own DHT indexing: %1 torrents/hour; %2 new torrents over %3 seconds (rolling window: 60 seconds). Updated every second.</source><translation>자체 DHT 인덱싱: 시간당 토렌트 %1개, %3초 동안 새 토렌트 %2개(이동 구간: 60초). 매초 갱신.</translation></message>
     <message><source>Stopping</source><translation>중지 중</translation></message>
     <message><source>Stop</source><translation>중지</translation></message>
     <message><source>Refresh</source><translation>새로 고침</translation></message>

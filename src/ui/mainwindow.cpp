@@ -2033,12 +2033,15 @@ void MainWindow::refreshSpiderStatus()
     QString status = tr("🕷️ Spider: %1").arg(running ? tr("Active") : tr("Stopped"));
     QString tooltip;
     if (running) {
-        if (const auto count = crawler->recentIndexCount()) {
+        if (const auto sample = crawler->recentIndexRate()) {
             const QLocale locale;
-            const auto rate = locale.toString(rats::common::IndexRateWindow::hourly(*count));
+            const auto rate = locale.toString(sample->hourly());
+            const auto duration = sample->durationMs % 1000 == 0
+                ? locale.toString(sample->durationMs / 1000)
+                : locale.toString(sample->durationMs / 1000.0, 'f', 3);
             status += tr(" (%1/h)").arg(rate);
-            tooltip = tr("Own DHT indexing: %1 torrents/hour; %2 new torrents in the last 10 seconds. Updated every second.")
-                .arg(rate, locale.toString(*count));
+            tooltip = tr("Own DHT indexing: %1 torrents/hour; %2 new torrents over %3 seconds (rolling window: 60 seconds). Updated every second.")
+                .arg(rate, locale.toString(sample->count), duration);
         }
     }
     spiderStatusLabel->setText(status);

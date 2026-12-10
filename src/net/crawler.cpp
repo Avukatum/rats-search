@@ -150,10 +150,10 @@ void Crawler::stop()
 
 bool Crawler::isRunning() const { return running_; }
 
-std::optional<qint64> Crawler::recentIndexCount()
+std::optional<common::IndexRateWindow::Sample> Crawler::recentIndexRate()
 {
     if (!running_) return std::nullopt;
-    return indexRate_.count(indexRateClock_.elapsed());
+    return indexRate_.sample(indexRateClock_.elapsed());
 }
 
 void Crawler::setWalkInterval(int intervalMs)

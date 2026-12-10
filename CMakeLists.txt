@@ -58,10 +58,10 @@ else()
 endif()
 # Fork release version: stable even with a shallow CI checkout or no upstream tags.
 set(VERSION_MAJOR 21)
-set(VERSION_MINOR 2)
+set(VERSION_MINOR 3)
 set(VERSION_PATCH 0)
 set(VERSION_BUILD 21)
-set(VERSION_BUILD_LABEL "21.2")
+set(VERSION_BUILD_LABEL "21.3")
 set(VERSION_STRING "${VERSION_BUILD_LABEL}")
 
 project(rats-search VERSION ${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH} LANGUAGES CXX)

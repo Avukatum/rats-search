@@ -97,6 +97,7 @@ void TestUpdateService::testCurrentVersionNumber_components()
     QVERIFY(version.minorVersion() >= 0);
     // Qt must keep the maintenance component, not truncate v21.1 to v21.
     QCOMPARE(version.toString(), UpdateService::currentVersion().section('-', 0, 0));
+    QVERIFY(UpdateService::comparisonVersionNumber("21.3") > UpdateService::comparisonVersionNumber("21.2"));
     QVERIFY(UpdateService::comparisonVersionNumber("21.2") > UpdateService::comparisonVersionNumber("2.3.7.21.1"));
     QCOMPARE(UpdateService::comparisonVersionNumber("v2.3.7.21.2"), UpdateService::comparisonVersionNumber("21.2"));
     QVERIFY(UpdateService::comparisonVersionNumber("2.3.7.21.1") > UpdateService::comparisonVersionNumber("2.3.7.21"));
