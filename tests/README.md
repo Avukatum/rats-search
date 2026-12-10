@@ -61,3 +61,10 @@ add_rats_test(test_mymodule)
 
 `add_rats_test()` creates the executable, links `Qt6::Test` + `ratscore`, and
 calls `add_test()`. Add the name to the `check` target's `DEPENDS` list too.
+
+## KRats v21.2 tests
+
+- test_index_rate_window: warm-up, exact rolling-window boundaries, exclusions, reset, integer hourly conversion.
+- test_logging_v21_2 (bundled librats): detail gate before formatting, INFO/WARN, buffered flush and rotation on a temporary file.
+- test_update_service: short version and comparison with legacy fork prefix.
+- Windows workflow validates the four new PowerShell scripts with the Windows PowerShell parser, then ZIP contents and CLI version. These checks are not a functional GUI or PS diagnostics test.
