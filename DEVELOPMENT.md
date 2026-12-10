@@ -8,9 +8,9 @@
 | Приложение | [Avukatum/rats-search](https://github.com/Avukatum/rats-search/tree/bep33-v16-dev), ветка bep33-v16-dev |
 | Библиотека | [Avukatum/librats](https://github.com/Avukatum/librats/tree/bep33-rats-search-v16-dev), ветка bep33-rats-search-v16-dev |
 | Последняя проверенная ревизия приложения (v21.1) | 6120bf4f8afb37978d3370cf7e8db7c461c697d5 |
-| Ревизия исходников v21.2 (до документационного коммита) | fa7aa831c5199ac6e6cbe533586599e6929330ef |
+| Ревизия исходников v21.2 (до документационного коммита) | c42cc4a657af21113b0cab99a12400a185450aba |
 | Gitlink src/librats | 301d6bfacf1017e0f8bb8823a09715a74c555b1a |
-| HEAD librats на программном этапе v21.2 | 301d6bfacf1017e0f8bb8823a09715a74c555b1a |
+| HEAD librats (документальный коммит, код и gitlink не менялись) | b0130d8c5b773fca573c8f99fa8c9f3f8503 |
 | Номер | v21.2, внешняя строка 21.2; подтверждение CI ожидается |
 | Windows пакет | KRatsSearch.zip → KRatsSearch/KRSearch.exe и krsearchd.exe |
 HEAD проверять при начале работы; документационные коммиты не означают новую программную сборку. Не подменять SHA испытанного бинарника текущим HEAD. Не продвигать другие ветки без разрешения.
@@ -34,13 +34,13 @@ v21.2: код, тесты и Windows-пакетирование подготов
 |---|---|
 | Компоненты, границы, потоки данных | [ARCHITECTURE](docs/ARCHITECTURE.md) |
 | Индексатор, очереди, источники, статистика, Rats P2P | [NETWORK](docs/NETWORK.md) |
-| DHT/BEP33/42/51/9/10, PEX, TCP/uTP, inbound | [librats KRATS_NETWORK](https://github.com/Avukatum/librats/blob/301d6bfacf1017e0f8bb8823a09715a74c555b1a/docs/KRATS_NETWORK.md) |
+| DHT/BEP33/42/51/9/10, PEX, TCP/uTP, inbound | [librats KRATS_NETWORK](https://github.com/Avukatum/librats/blob/b0130d8c5b773fca573c8f99fa8c9f3f8503/docs/KRATS_NETWORK.md) |
 | Manticore, ошибки, импорт/экспорт, восстановление | [DATABASE](docs/DATABASE.md) |
 | Интерфейс, локализация, поиск | [DESIGN](docs/DESIGN.md) |
 | CI, методика, PowerShell, метрики | [CONTRIBUTING](CONTRIBUTING.md), [TESTING](docs/TESTING.md) |
 | Нерешённые дефекты | [KNOWN_ISSUES](docs/KNOWN_ISSUES.md) |
 | Текущее ТЗ / планы | [CURRENT_TASK](docs/CURRENT_TASK.md), [ROADMAP](ROADMAP.md) |
-| История версий | [CHANGELOG.KRATS](CHANGELOG.KRATS.md), [librats changelog](https://github.com/Avukatum/librats/blob/301d6bfacf1017e0f8bb8823a09715a74c555b1a/docs/KRATS_CHANGELOG.md) |
+| История версий | [CHANGELOG.KRATS](CHANGELOG.KRATS.md), [librats changelog](https://github.com/Avukatum/librats/blob/b0130d8c5b773fca573c8f99fa8c9f3f8503/docs/KRATS_CHANGELOG.md) |
 | Результаты экспериментов | [experiments](docs/experiments/README.md) |
 | Причины решений и отмены | [ADR](docs/decisions/README.md) |
 | Полная история и карта переноса | [archive](docs/archive/README.md) |

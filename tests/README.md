@@ -68,3 +68,4 @@ calls `add_test()`. Add the name to the `check` target's `DEPENDS` list too.
 - test_logging_v21_2 (bundled librats): detail gate before formatting, INFO/WARN, buffered flush and rotation on a temporary file.
 - test_update_service: short version and comparison with legacy fork prefix.
 - Windows workflow validates the four new PowerShell scripts with the Windows PowerShell parser, then ZIP contents and CLI version. These checks are not a functional GUI or PS diagnostics test.
+- test_bep33_diagnostics: observation counts, returned/withResponse and separation of unknown, zero and positive values.
