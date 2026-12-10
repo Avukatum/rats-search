@@ -77,7 +77,7 @@ private slots:
     void testMixedLatinSearchExpansion();
     void testYVariantSearchExpansion();
     void testV20Separators();
-    void testExportFailsWhenFilesTableUnavailable();
+    void testExportFailsWhenDatabaseUnavailable();
 
 private:
     // Build a valid torrent with a distinct 40-hex hash derived from `n`.
@@ -935,13 +935,18 @@ void TestManticoreQueries::testV20Separators()
     }));
 }
 
-void TestManticoreQueries::testExportFailsWhenFilesTableUnavailable()
+void TestManticoreQueries::testExportFailsWhenDatabaseUnavailable()
 {
-    // Last test, isolated Manticore instance owned by this test fixture.
-    // The test data directory is temporary, never the user's index.
-    QVERIFY(db_->execute(QStringLiteral("DROP TABLE files")));
+    // Last test: stop only the isolated daemon owned by this fixture.
+    // Config-defined RT tables do not support DROP TABLE in plain mode.
+    // A real connection failure must not look like the end of pagination.
+    manticore_->stop();
+    QVERIFY(!manticore_->isRunning());
     bool ok = true;
-    repo_->filesOf(makeTorrent(1, QStringLiteral("x")).hash, &ok);
+    QVERIFY(repo_->pageAfterId(0, 1, &ok).isEmpty());
+    QVERIFY(!ok);
+    ok = true;
+    QVERIFY(repo_->filesOf(makeTorrent(1, QStringLiteral("x")).hash, &ok).isEmpty());
     QVERIFY(!ok);
     const QString path = QDir(tempDir_->path()).absoluteFilePath("failed-read.ratsdb");
     rats::service::DatabaseExporter exporter(repo_);
