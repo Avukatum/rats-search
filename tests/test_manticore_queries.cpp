@@ -77,6 +77,7 @@ private slots:
     void testMixedLatinSearchExpansion();
     void testYVariantSearchExpansion();
     void testV20Separators();
+    void testV21HealthAndWriteProtection();
 
 private:
     // Build a valid torrent with a distinct 40-hex hash derived from `n`.
@@ -922,6 +923,30 @@ void TestManticoreQueries::testV20Separators()
     found.clear();
     for (const auto& hit : repo_->searchFiles(q)) found.insert(hit.torrent.hash);
     QCOMPARE(found, expected);
+    q.text=QStringLiteral("ангелы_падают");
+    // All separator variants must still be discoverable with transliteration.
+    QTRY_COMPARE_WITH_TIMEOUT(repo_->searchTorrents(q).size(), names.size(), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(repo_->searchFiles(q).size(), names.size(), 5000);
+    q.text=QStringLiteral("angeli_padayut.avi");
+    q.expandRussian=false;
+    const auto direct=repo_->searchFiles(q);
+    QVERIFY(std::any_of(direct.begin(),direct.end(),[&](const auto& hit) {
+        return hit.torrent.hash==makeTorrent(881200,names.at(0)).hash;
+    }));
+}
+
+void TestManticoreQueries::testV21HealthAndWriteProtection()
+{
+    QVERIFY(repo_->primaryTablesAvailable());
+    bool ok=true;
+    db_->query(QStringLiteral("SELECT id FROM v21_missing_table LIMIT 1"),{},&ok);
+    QVERIFY(!ok);
+    db_->blockWrites();
+    QVERIFY(!repo_->writable());
+    const auto t=makeTorrent(881300,QStringLiteral("write protection test"));
+    QVERIFY(!repo_->add(t));
+    QVERIFY(!repo_->exists(t.hash));
+    QVERIFY(repo_->primaryTablesAvailable());
 }
 
 QTEST_MAIN(TestManticoreQueries)

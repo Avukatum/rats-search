@@ -273,7 +273,7 @@ jobs:
               Write-Host "Portable exit code: $exitCode"
               if ($null -eq $exitCode) { throw "Portable executable exit code is unavailable" }
               if ($exitCode -ne 0) { throw "Portable executable exited with code $exitCode" }
-              if ($versionOutput -notmatch 'Rats Search\s+2\.3\.7\.20(?:\s|$)') { throw "Portable executable did not print v20" }
+              if ($versionOutput -notmatch 'Rats Search\s+2\.3\.7\.21(?:\s|$)') { throw "Portable executable did not print v21" }
             } finally {
               $proc.Dispose()
             }

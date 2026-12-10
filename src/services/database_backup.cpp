@@ -182,6 +182,7 @@ DatabaseBackup::Result DatabaseBackup::runAtStartup(data::Database* db,data::Tor
         r.error=QStringLiteral("Cannot create backup directory"); return r;
     }
     const QString targetCanonical=QFileInfo(target).canonicalFilePath();
+    if (targetCanonical.isEmpty()) { r.error=QStringLiteral("Cannot resolve backup directory"); return r; }
     const QString dbCanonical=QFileInfo(QDir(o.dataDirectory).filePath(QStringLiteral("database"))).canonicalFilePath();
     const QString rel=QDir(dbCanonical).relativeFilePath(targetCanonical);
     if (!dbCanonical.isEmpty() && (rel==QStringLiteral(".") || (!QDir::isAbsolutePath(rel) && rel!=QStringLiteral("..") && !rel.startsWith(QStringLiteral("../"))))) {

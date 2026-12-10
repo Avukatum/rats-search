@@ -1498,6 +1498,46 @@ Do you want to install the update now?</source>
         <source>Found torrent in local index</source>
         <translation>Торрент найден в локальном индексе</translation>
     </message>
+    <message>
+        <source>Database unavailable</source>
+        <translation>База данных недоступна</translation>
+    </message>
+    <message>
+        <source>The primary database is unavailable. Indexing and database writes are blocked. Preserve the data directory and restart only after recovery.</source>
+        <translation>Основная БД недоступна. Индексация и запись заблокированы. Сохраните каталог данных и перезапускайте программу только после восстановления.</translation>
+    </message>
+    <message>
+        <source>Retry search</source>
+        <translation>Повторить поиск</translation>
+    </message>
+    <message>
+        <source>Elapsed: %1 s</source>
+        <translation>Прошло: %1 с</translation>
+    </message>
+    <message>
+        <source>Search cancelled (shared network work may continue)</source>
+        <translation>Поиск отменён (общая сетевая операция может продолжаться)</translation>
+    </message>
+    <message>
+        <source>Checking local database...</source>
+        <translation>Проверка локальной БД...</translation>
+    </message>
+    <message>
+        <source>Search failed: %1</source>
+        <translation>Ошибка поиска: %1</translation>
+    </message>
+    <message>
+        <source>Invalid metadata result</source>
+        <translation>Некорректные метаданные</translation>
+    </message>
+    <message>
+        <source>Metadata received and indexed</source>
+        <translation>Метаданные получены и проиндексированы</translation>
+    </message>
+    <message>
+        <source>Not in local index. Retrieving metadata from the network...</source>
+        <translation>В локальном индексе нет. Получение метаданных из сети...</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -1525,6 +1565,26 @@ Do you want to install the update now?</source>
         <location filename="../src/ui/torrentmenu.cpp" line="30"/>
         <source>Magnet link copied to clipboard</source>
         <translation>Magnet-ссылка скопирована в буфер обмена</translation>
+    </message>
+    <message>
+        <source>Database backup</source>
+        <translation>Резервное копирование БД</translation>
+    </message>
+    <message>
+        <source>Creating and verifying a consistent index backup...</source>
+        <translation>Создание и проверка согласованной копии индекса...</translation>
+    </message>
+    <message>
+        <source>Backing up index: %1 torrents.</source>
+        <translation>Копирование индекса: %1 торрентов.</translation>
+    </message>
+    <message>
+        <source>Database unavailable</source>
+        <translation>База данных недоступна</translation>
+    </message>
+    <message>
+        <source>The application could not start the database safely. Indexing has not started. Preserve the data directory and check rats-search.log and searchd.log before recovery.</source>
+        <translation>Не удалось безопасно запустить БД. Индексация не запущена. Сохраните каталог данных и проверьте rats-search.log и searchd.log перед восстановлением.</translation>
     </message>
 </context>
 <context>
@@ -2123,6 +2183,94 @@ Do you want to install the update now?</source>
     </message>
     <message><source>Without 18+ content</source><translation>Без 18+</translation></message>
     <message><source>Safe search: hide adult content</source><translation>Безопасный поиск: скрывать контент для взрослых</translation></message>
+    <message>
+        <source>Database backup</source>
+        <translation>Резервное копирование БД</translation>
+    </message>
+    <message>
+        <source>Automatically create verified index backups</source>
+        <translation>Автоматически создавать проверенные копии индекса</translation>
+    </message>
+    <message>
+        <source>At every startup</source>
+        <translation>При каждом запуске</translation>
+    </message>
+    <message>
+        <source>8 hours</source>
+        <translation>8 часов</translation>
+    </message>
+    <message>
+        <source>36 hours</source>
+        <translation>36 часов</translation>
+    </message>
+    <message>
+        <source>7 days</source>
+        <translation>7 дней</translation>
+    </message>
+    <message>
+        <source>14 days</source>
+        <translation>14 дней</translation>
+    </message>
+    <message>
+        <source>Keep all automatic backups</source>
+        <translation>Хранить все автоматические копии</translation>
+    </message>
+    <message>
+        <source>Backup directory</source>
+        <translation>Каталог резервных копий</translation>
+    </message>
+    <message>
+        <source>Create a backup at the next startup</source>
+        <translation>Создать копию при следующем запуске</translation>
+    </message>
+    <message>
+        <source>Verify and import backup...</source>
+        <translation>Проверить и импортировать копию...</translation>
+    </message>
+    <message>
+        <source>Intervals are measured from the last successful backup, including time while the application is closed. To avoid inconsistent snapshots, backups run before background writers start, not while indexing. Save this setting and restart to create a backup manually. Existing manual copies are never rotated.</source>
+        <translation>Интервал отсчитывается от последней успешной копии, включая время, когда программа закрыта. Для согласованности копия создаётся при запуске до начала фоновой записи, а не во время индексации. Для ручной копии сохраните настройки и перезапустите программу. Существующие ручные копии не удаляются.</translation>
+    </message>
+    <message>
+        <source>Backup interval:</source>
+        <translation>Интервал копирования:</translation>
+    </message>
+    <message>
+        <source>Automatic copies to keep:</source>
+        <translation>Хранить автоматических копий:</translation>
+    </message>
+    <message>
+        <source>Backup directory:</source>
+        <translation>Каталог копий:</translation>
+    </message>
+    <message>
+        <source>Last successful backup:</source>
+        <translation>Последняя успешная копия:</translation>
+    </message>
+    <message>
+        <source>Local database query failed</source>
+        <translation>Ошибка запроса локальной БД</translation>
+    </message>
+    <message>
+        <source>Verify and merge this backup into the current database without applying content filters? No current table or backup will be deleted. For recovery from damage, use a separate empty data directory and preserve the original.</source>
+        <translation>Проверить и объединить копию с текущей БД без фильтрации содержимого? Текущие таблицы и копии не удаляются. Для восстановления повреждённой БД используйте отдельный пустой каталог данных и сохраните оригинал.</translation>
+    </message>
+    <message>
+        <source>Backup verification failed: %1</source>
+        <translation>Ошибка проверки копии: %1</translation>
+    </message>
+    <message>
+        <source>Verified backup import started. Progress is displayed in the main window.</source>
+        <translation>Импорт проверенной копии начат. Ход операции отображается в главном окне.</translation>
+    </message>
+    <message>
+        <source>No verified backup yet</source>
+        <translation>Проверенных копий пока нет</translation>
+    </message>
+    <message>
+        <source>Choose an absolute backup directory.</source>
+        <translation>Выберите абсолютный путь к каталогу копий.</translation>
+    </message>
 </context>
 <context>
     <name>TopTorrentsWidget</name>
@@ -2405,6 +2553,18 @@ Do you want to install the update now?</source>
         <source>Loading image...</source>
         <translation>Загрузка изображения...</translation>
     </message>
+    <message>
+        <source>Torrent is not in the local index.</source>
+        <translation>Торрент отсутствует в локальном индексе.</translation>
+    </message>
+    <message>
+        <source>Restore metadata</source>
+        <translation>Восстановить метаданные</translation>
+    </message>
+    <message>
+        <source>Local database query failed</source>
+        <translation>Ошибка запроса локальной БД</translation>
+    </message>
 </context>
 <context>
     <name>TorrentExporter</name>
@@ -2635,6 +2795,14 @@ Do you want to install the update now?</source>
     <message>
         <source>Metadata lookup failed</source>
         <translation>Не удалось получить метаданные</translation>
+    </message>
+    <message>
+        <source>Local database query failed</source>
+        <translation>Ошибка запроса локальной БД</translation>
+    </message>
+    <message>
+        <source>Database writes are blocked</source>
+        <translation>Запись в БД заблокирована</translation>
     </message>
 </context>
 </TS>
