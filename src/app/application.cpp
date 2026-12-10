@@ -264,7 +264,11 @@ bool Application::start()
         qCritical() << "[Application] database failed to start";
         return false;
     }
-    d_->torrents->primeFromDatabase();
+    if (!d_->torrents->primaryTablesAvailable() || !d_->torrents->primeFromDatabase()) {
+        qCritical() << "[Application] primary database unavailable; refusing startup and writes";
+        d_->manticore->stop();
+        return false;
+    }
 
     // Blocking pre-start migrations run before anything reads the data. These are
     // housekeeping migrations, so a failure is non-fatal — but it must not pass

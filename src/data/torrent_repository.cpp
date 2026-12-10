@@ -126,10 +126,22 @@ void TorrentRepository::bumpStatistics(qint64 torrents, qint64 files, qint64 tot
     emit statisticsChanged(now.torrents, now.files, now.totalSize);
 }
 
-void TorrentRepository::primeFromDatabase()
+bool TorrentRepository::primaryTablesAvailable()
 {
+    bool torrentsOk = false, filesOk = false;
+    db_->query(QStringLiteral("SELECT id FROM torrents LIMIT 1"), {}, &torrentsOk);
+    db_->query(QStringLiteral("SELECT id FROM files LIMIT 1"), {}, &filesOk);
+    if (!torrentsOk || !filesOk)
+        qCritical() << "[DatabaseHealth] primary tables unavailable: torrents" << torrentsOk << "files" << filesOk;
+    return torrentsOk && filesOk;
+}
+
+bool TorrentRepository::primeFromDatabase()
+{
+    bool ok = false;
     const auto rows = db_->query(QStringLiteral("SELECT COUNT(*) AS cnt, SUM(files) AS numfiles, "
-                                                "SUM(size) AS totalsize FROM torrents"));
+                                                "SUM(size) AS totalsize FROM torrents"), {}, &ok);
+    if (!ok || rows.isEmpty()) return false;
     if (!rows.isEmpty()) {
         QMutexLocker lock(&statsMutex_);
         stats_.torrents = rows.first().value(QStringLiteral("cnt")).toLongLong();
@@ -139,6 +151,7 @@ void TorrentRepository::primeFromDatabase()
     const Statistics primed = statistics();
     qInfo() << "[TorrentRepository] primed:" << primed.torrents << "torrents," << primed.files << "files";
     emit statisticsChanged(primed.torrents, primed.files, primed.totalSize);
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -393,10 +406,10 @@ QString TorrentRepository::contentTypeFilter(const QString& type)
     return QStringLiteral("contentType = %1").arg(domain::toId(domain::contentTypeFromString(type)));
 }
 
-QVector<Torrent> TorrentRepository::selectTorrents(const QString& sql, const QVariantList& params)
+QVector<Torrent> TorrentRepository::selectTorrents(const QString& sql, const QVariantList& params, bool* ok)
 {
     QVector<Torrent> out;
-    for (const auto& row : db_->query(sql, params))
+    for (const auto& row : db_->query(sql, params, ok))
         out.append(rowToTorrent(row));
     return out;
 }
@@ -682,13 +695,13 @@ int TorrentRepository::addMany(const QVector<Torrent>& torrents)
     return torrentRows.size();
 }
 
-QVector<Torrent> TorrentRepository::pageAfterId(qint64 afterId, int limit)
+QVector<Torrent> TorrentRepository::pageAfterId(qint64 afterId, int limit, bool* ok)
 {
     SelectQuery builder(kTorrents);
     if (afterId > 0)
         builder.whereRaw(QStringLiteral("id > %1").arg(afterId));
     builder.orderBy(QStringLiteral("id"), false).limit(0, limit);
-    return selectTorrents(builder.build());
+    return selectTorrents(builder.build(), {}, ok);
 }
 
 // ---------------------------------------------------------------------------
@@ -710,8 +723,9 @@ QVector<File> TorrentRepository::filesOf(const QString& hash)
         rows.first().value(QStringLiteral("path")).toString(), rows.first().value(QStringLiteral("size")).toString());
 }
 
-QHash<QString, QVector<File>> TorrentRepository::filesOf(const QStringList& hashes)
+QHash<QString, QVector<File>> TorrentRepository::filesOf(const QStringList& hashes, bool* ok)
 {
+    if (ok) *ok = true;
     QHash<QString, QVector<File>> result;
     if (hashes.isEmpty())
         return result;
@@ -721,7 +735,7 @@ QHash<QString, QVector<File>> TorrentRepository::filesOf(const QStringList& hash
     // The LIMIT is not optional: Manticore returns 20 rows for a SELECT without
     // one, which would silently drop most of the batch.
     const QString sql = SelectQuery(kFiles).whereInIds(QStringLiteral("id"), ids).limit(0, ids.size()).build();
-    for (const auto& row : db_->query(sql)) {
+    for (const auto& row : db_->query(sql, {}, ok)) {
         const QString hash = row.value(QStringLiteral("hash")).toString();
         if (!wantedMatches(wanted.value(row.value(QStringLiteral("id")).toLongLong()), hash))
             continue; // id collision

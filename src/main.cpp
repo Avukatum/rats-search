@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QMessageBox>
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QDebug>
@@ -326,6 +327,8 @@ int main(int argc, char* argv[])
     MigrationProgressWindow migrationSplash(application->migrations(), application->config()->darkMode());
     if (!application->start()) {
         qCritical() << "Failed to start application";
+        QMessageBox::critical(nullptr, QObject::tr("Database unavailable"),
+            QObject::tr("The application could not start the database safely. Indexing has not started. Preserve the data directory and check rats-search.log and searchd.log before recovery."));
         return 1;
     }
 
@@ -337,6 +340,7 @@ int main(int argc, char* argv[])
     if (!application->config()->startMinimized())
         window.show();
 
+    QObject::connect(qapp.get(), &QCoreApplication::aboutToQuit, application.get(), [a = application.get()]() { a->stop(); });
     const int rc = qapp->exec();
     application->stop();
     return rc;

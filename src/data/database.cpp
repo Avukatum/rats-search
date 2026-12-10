@@ -48,6 +48,10 @@ Database::Rows Database::query(const QString& sql, const QVariantList& params, b
         rows.append(row);
     }
 
+    if (q.lastError().isValid()) {
+        qWarning() << "Database: result read failed:" << q.lastError().text() << "| SQL:" << sql.left(200);
+        return {};
+    }
     if (ok)
         *ok = true;
     qInfo().noquote()

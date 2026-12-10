@@ -133,9 +133,12 @@ DatabaseExporter::Result DatabaseExporter::run(
     // Keyset ("seek") pagination, for the reason spelled out on pageAfterId(): an
     // OFFSET sweep cannot walk past max_matches, and rows added mid-sweep shift
     // the offsets already consumed.
+    bool readFailed = false;
     qint64 afterId = 0;
     while (!cancel.cancelled() && !writeFailed.load()) {
-        PageQueue::Page page = repository_->pageAfterId(afterId, kPageSize);
+        bool pageOk = false;
+        PageQueue::Page page = repository_->pageAfterId(afterId, kPageSize, &pageOk);
+        if (!pageOk) { readFailed = true; break; }
         if (page.isEmpty())
             break;
         afterId = page.last().id;
@@ -144,7 +147,9 @@ DatabaseExporter::Result DatabaseExporter::run(
         hashes.reserve(page.size());
         for (const domain::Torrent& t : page)
             hashes << t.hash;
-        const QHash<QString, QVector<domain::File>> files = repository_->filesOf(hashes);
+        bool filesOk = false;
+        const QHash<QString, QVector<domain::File>> files = repository_->filesOf(hashes, &filesOk);
+        if (!filesOk) { readFailed = true; break; }
         for (domain::Torrent& t : page)
             t.fileList = files.value(t.hash);
 
@@ -165,6 +170,11 @@ DatabaseExporter::Result DatabaseExporter::run(
         writer.abort();
         result.ok = false;
         return result; // cancellation is not an error; the caller knows it asked
+    }
+    if (readFailed) {
+        writer.abort();
+        result.error = tr("Database read failed; incomplete dump discarded.");
+        return result;
     }
     if (writeFailed.load() || !writer.finish(&error)) {
         writer.abort();

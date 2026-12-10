@@ -387,25 +387,9 @@ bool Manticore::start()
     qInfo() << "waitForReady took:" << (startupTimer.elapsed() - waitStart) << "ms"
             << "(timeout was" << readyTimeoutMs << "ms)";
 
-    // A binlog that cannot be replayed is fatal for searchd and unrepairable by
-    // any Manticore tool, so a corrupted one would otherwise wedge the app on
-    // every launch forever. Drop it and start over — the RT tables come back
-    // from their last flushed on-disk chunks, only the un-flushed tail is lost.
-    if (!ready && !binlogResetDone_ && binlogFailureReported()) {
-        binlogResetDone_ = true;
-        qWarning() << "Manticore failed to replay its binlog (corrupted); resetting it and retrying startup";
-
-        if (shutdownProcess() && resetBinlog()) {
-            qint64 retryStart = startupTimer.elapsed();
-            if (launchSearchdProcess()) {
-                ready = waitForReady(readyTimeoutMs);
-                qInfo() << "Retry after binlog reset took:" << (startupTimer.elapsed() - retryStart) << "ms"
-                        << "-" << (ready ? "succeeded" : "failed");
-            }
-        }
-    }
-
-    qInfo() << "Total Manticore startup:" << startupTimer.elapsed() << "ms";
+    // Do not discard the only copy of unflushed transactions on startup.
+    if (!ready && binlogFailureReported())
+        qCritical() << "Manticore binlog replay failed; preserving binlog for explicit recovery";
 
     return ready;
 }

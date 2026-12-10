@@ -50,7 +50,9 @@ public:
     // Load statistics from the existing tables. Call once after the database is
     // up. There are no id counters to restore: a row id is derived from the
     // infohash (data/row_id.h), not handed out sequentially.
-    void primeFromDatabase();
+    bool primeFromDatabase();
+    // SQL success, not row count, determines whether the primary tables serve.
+    bool primaryTablesAvailable();
 
     // What a hash resolves to before a write touches the table.
     struct RowSlot {
@@ -120,11 +122,11 @@ public:
     // Manticore refuses any offset >= max_matches (1000 by default) with
     // "offset out of bounds", and rows deleted mid-sweep shift the remaining
     // ones into the offsets already consumed.
-    QVector<domain::Torrent> pageAfterId(qint64 afterId, int limit);
+    QVector<domain::Torrent> pageAfterId(qint64 afterId, int limit, bool* ok = nullptr);
 
     // Files --------------------------------------------------------------------
     QVector<domain::File> filesOf(const QString& hash);
-    QHash<QString, QVector<domain::File>> filesOf(const QStringList& hashes);
+    QHash<QString, QVector<domain::File>> filesOf(const QStringList& hashes, bool* ok = nullptr);
 
     // Partial updates ----------------------------------------------------------
     bool updateTrackerCounts(const QString& hash, int seeders, int leechers, int completed);
@@ -191,7 +193,7 @@ private:
     QVariantMap torrentRow(const domain::Torrent& torrent);
     // Column map for one files row (the "\n"-joined path/size blobs).
     QVariantMap filesRow(const QString& hash, const QVector<domain::File>& files);
-    QVector<domain::Torrent> selectTorrents(const QString& sql, const QVariantList& params = {});
+    QVector<domain::Torrent> selectTorrents(const QString& sql, const QVariantList& params = {}, bool* ok = nullptr);
 
     // Map a user-supplied sort key to a whitelisted column, or empty if unknown.
     static QString resolveSortColumn(const QString& key);
