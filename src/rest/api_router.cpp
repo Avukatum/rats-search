@@ -317,7 +317,8 @@ void ApiRouter::call(const QString& method, const QJsonObject& params, const Res
     it.value()(params, respond);
 }
 
-void ApiRouter::exactLookup(const QJsonObject& params, const ResultCallback& respond)
+void ApiRouter::exactLookup(const QJsonObject& params, const ResultCallback& respond,
+    const std::function<void()>& networkStarted)
 {
     const auto req=buildSearchRequest(params);
     const auto hash=service::SearchService::extractInfoHash(req.query);
@@ -339,19 +340,23 @@ void ApiRouter::exactLookup(const QJsonObject& params, const ResultCallback& res
         respond(result);
     };
     // Identity lookup before display filters, never fall back because a row is hidden.
-    if (const auto local=app_->search()->get(hash,true)) {
+    bool localOk = false;
+    const auto local = app_->torrents()->get(hash, true, &localOk);
+    if (!localOk) { respond(Result::failure(tr("Local database query failed"))); return; }
+    if (local) {
         deliver(Result::success(domain::codec::toJson(*local,{true})));
         return;
     }
+    if (!params["allowNetwork"].toBool(true)) { respond(Result::failure(tr("Torrent not in local index; search again to fetch metadata"))); return; }
     if (!exactHash_.isEmpty() && exactHash_==hash) {
         if (exactWaiters_.size()>=32) {
             respond(Result::failure(tr("Another metadata lookup is running")));
             return;
         }
         exactWaiters_.push_back(deliver);
+        if (networkStarted) networkStarted();
         return;
     }
-    if (!params["allowNetwork"].toBool(true)) { respond(Result::failure(tr("Torrent not in local index; search again to fetch metadata"))); return; }
     if (!exactHash_.isEmpty()) { respond(Result::failure(tr("Another metadata lookup is running"))); return; }
 #ifdef RATS_SEARCH_FEATURES
     auto* transport=app_->transport();
@@ -362,6 +367,7 @@ void ApiRouter::exactLookup(const QJsonObject& params, const ResultCallback& res
     }
     exactHash_=hash;
     exactWaiters_.push_back(deliver);
+    if (networkStarted) networkStarted();
     qInfo() << "Interactive metadata lookup started" << hash;
     // Application stops/drains BitTorrent before destroying the router.
     bt->get_torrent_metadata_interactive(hash.toStdString(),

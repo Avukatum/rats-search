@@ -82,6 +82,16 @@ void TorrentDetailsPanel::setupUi()
     headerLayout->addWidget(closeButton_);
 
     mainLayout->addLayout(headerLayout);
+    missingMetadataLabel_ = new QLabel(tr("Torrent is not in the local index."), contentWidget);
+    missingMetadataLabel_->setWordWrap(true);
+    restoreMetadataButton_ = new QPushButton(tr("Restore metadata"), contentWidget);
+    mainLayout->addWidget(missingMetadataLabel_);
+    mainLayout->addWidget(restoreMetadataButton_);
+    missingMetadataLabel_->hide();
+    restoreMetadataButton_->hide();
+    connect(restoreMetadataButton_, &QPushButton::clicked, this, [this]() {
+        if (!currentHash_.isEmpty()) emit restoreMetadataRequested(currentHash_);
+    });
 
     // Content type label
     contentTypeLabel_ = new QLabel();
@@ -441,12 +451,19 @@ void TorrentDetailsPanel::setTorrent(const rats::domain::Torrent& torrent)
 {
     currentTorrent_ = torrent;
     currentHash_ = torrent.hash;
+    missingMetadataLabel_->hide();
+    restoreMetadataButton_->hide();
     // Loaded tables may retain their original info snapshots after a batch.
     // Always use the current local website metadata when selecting a row.
     if (app_ && app_->torrents()) {
-        if (const auto stored = app_->torrents()->get(currentHash_, false)) {
+        bool localOk = false;
+        if (const auto stored = app_->torrents()->get(currentHash_, false, &localOk)) {
             currentTorrent_.info = stored->info;
             currentTorrent_.applyKnownCounts(stored->knownSeeders(), stored->knownLeechers(), stored->knownCompleted());
+        } else {
+            missingMetadataLabel_->setText(localOk ? tr("Torrent is not in the local index.") : tr("Local database query failed"));
+            missingMetadataLabel_->show();
+            restoreMetadataButton_->setVisible(localOk);
         }
     }
     if (app_ && app_->trackers()) {
@@ -532,6 +549,8 @@ void TorrentDetailsPanel::setTorrent(const rats::domain::Torrent& torrent)
 void TorrentDetailsPanel::clear()
 {
     currentHash_.clear();
+    missingMetadataLabel_->hide();
+    restoreMetadataButton_->hide();
     currentTorrent_ = rats::domain::Torrent();
     hasVoted_ = false;
 
@@ -869,6 +888,8 @@ void TorrentDetailsPanel::onTorrentUpdated(const QString& hash)
         return;
     }
 
+    missingMetadataLabel_->hide();
+    restoreMetadataButton_->hide();
     // Refresh swarm counts.
     updateTrackerStats(updated->knownSeeders(), updated->knownLeechers(), updated->knownCompleted());
 

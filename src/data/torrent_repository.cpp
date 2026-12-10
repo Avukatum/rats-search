@@ -356,21 +356,25 @@ bool TorrentRepository::exists(const QString& hash)
     return slot.taken && slot.ours;
 }
 
-std::optional<Torrent> TorrentRepository::get(const QString& hash, bool includeFiles)
+std::optional<Torrent> TorrentRepository::get(const QString& hash, bool includeFiles, bool* ok)
 {
+    if (ok) *ok = false;
     const qint64 id = rowIdFromHash(hash);
     if (id == 0)
         return std::nullopt;
 
-    const auto rows = db_->query(QStringLiteral("SELECT * FROM torrents WHERE id = ?"), { id });
+    const auto rows = db_->query(QStringLiteral("SELECT * FROM torrents WHERE id = ?"), { id }, ok);
     if (rows.isEmpty())
         return std::nullopt;
 
     Torrent t = rowToTorrent(rows.first());
     if (!sameHash(t.hash, hash))
         return std::nullopt; // id collision: this row is a different torrent
-    if (includeFiles)
-        t.fileList = filesOf(hash);
+    if (includeFiles) {
+        bool filesOk = false;
+        t.fileList = filesOf(hash, &filesOk);
+        if (!filesOk) { if (ok) *ok = false; return std::nullopt; }
+    }
     return t;
 }
 
@@ -708,13 +712,14 @@ QVector<Torrent> TorrentRepository::pageAfterId(qint64 afterId, int limit, bool*
 // Files
 // ---------------------------------------------------------------------------
 
-QVector<File> TorrentRepository::filesOf(const QString& hash)
+QVector<File> TorrentRepository::filesOf(const QString& hash, bool* ok)
 {
+    if (ok) *ok = false;
     const qint64 id = rowIdFromHash(hash);
     if (id == 0)
         return {};
 
-    const auto rows = db_->query(QStringLiteral("SELECT * FROM files WHERE id = ?"), { id });
+    const auto rows = db_->query(QStringLiteral("SELECT * FROM files WHERE id = ?"), { id }, ok);
     if (rows.isEmpty())
         return {};
     if (!sameHash(rows.first().value(QStringLiteral("hash")).toString(), hash))

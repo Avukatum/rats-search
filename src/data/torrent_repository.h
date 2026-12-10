@@ -85,7 +85,7 @@ public:
     bool update(const domain::Torrent& torrent);
     bool remove(const QString& hash);
     bool exists(const QString& hash);
-    std::optional<domain::Torrent> get(const QString& hash, bool includeFiles = false);
+    std::optional<domain::Torrent> get(const QString& hash, bool includeFiles = false, bool* ok = nullptr);
 
     // Bulk lookup used by the dump importer, where a per-row round trip would
     // dominate the runtime. `hashes` must not exceed Manticore's max_matches
@@ -125,7 +125,7 @@ public:
     QVector<domain::Torrent> pageAfterId(qint64 afterId, int limit, bool* ok = nullptr);
 
     // Files --------------------------------------------------------------------
-    QVector<domain::File> filesOf(const QString& hash);
+    QVector<domain::File> filesOf(const QString& hash, bool* ok = nullptr);
     QHash<QString, QVector<domain::File>> filesOf(const QStringList& hashes, bool* ok = nullptr);
 
     // Partial updates ----------------------------------------------------------

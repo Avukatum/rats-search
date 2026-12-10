@@ -285,6 +285,31 @@ void MainWindow::setupUi()
     searchLayout->addWidget(searchButton);
 
     mainLayout->addWidget(searchSection);
+    exactStatus_ = new QWidget(this);
+    auto* exactLayout = new QHBoxLayout(exactStatus_);
+    exactLayout->setContentsMargins(12, 4, 12, 4);
+    exactStatusLabel_ = new QLabel(exactStatus_);
+    exactStatusLabel_->setTextFormat(Qt::PlainText);
+    exactStatusLabel_->setWordWrap(true);
+    exactElapsedLabel_ = new QLabel(exactStatus_);
+    exactCancel_ = new QPushButton(tr("Cancel"), exactStatus_);
+    exactRetry_ = new QPushButton(tr("Retry search"), exactStatus_);
+    exactLayout->addWidget(exactStatusLabel_, 1);
+    exactLayout->addWidget(exactElapsedLabel_);
+    exactLayout->addWidget(exactCancel_);
+    exactLayout->addWidget(exactRetry_);
+    exactStatus_->hide();
+    mainLayout->addWidget(exactStatus_);
+    exactTimer_ = new QTimer(this);
+    exactTimer_->setInterval(250);
+    connect(exactTimer_, &QTimer::timeout, this, [this]() {
+        exactElapsedLabel_->setText(tr("Elapsed: %1 s").arg(exactElapsed_.elapsed() / 1000));
+    });
+    connect(exactCancel_, &QPushButton::clicked, this, [this]() {
+        ++searchGeneration_;
+        finishExactStatus(tr("Search cancelled (shared network work may continue)"), true);
+    });
+    connect(exactRetry_, &QPushButton::clicked, this, [this]() { performSearch(currentSearchQuery_, true); });
 
     // Vertical splitter: content area on top, files panel at bottom
     verticalSplitter = new QSplitter(Qt::Vertical, this);
@@ -759,6 +784,10 @@ void MainWindow::connectTabSignals()
 void MainWindow::connectDetailsSignals()
 {
     connect(detailsPanel, &TorrentDetailsPanel::closeRequested, this, &MainWindow::onDetailsPanelCloseRequested);
+    connect(detailsPanel, &TorrentDetailsPanel::restoreMetadataRequested, this, [this](const QString& hash) {
+        searchLineEdit->setText(hash);
+        performSearch(hash, true);
+    });
     connect(detailsPanel, &TorrentDetailsPanel::downloadRequested, this, &MainWindow::onDownloadRequested);
     connect(detailsPanel, &TorrentDetailsPanel::goToDownloadsRequested, this,
         [this]() { tabWidget->setCurrentWidget(downloadsWidget); });
@@ -1197,12 +1226,23 @@ void MainWindow::resetSearchFilters()
     filesMaxSpin->setValue(0);
 }
 
+void MainWindow::finishExactStatus(const QString& message, bool retry)
+{
+    exactTimer_->stop();
+    exactStatusLabel_->setText(message);
+    exactCancel_->hide();
+    exactRetry_->setVisible(retry);
+}
+
 void MainWindow::performSearch(const QString& query, bool allowNetwork)
 {
     if (query.isEmpty())
         return;
 
     const auto generation=++searchGeneration_;
+    exactTimer_->stop();
+    exactElapsedLabel_->clear();
+    exactStatus_->hide();
     const auto exact=SearchService::extractInfoHash(query);
     const bool magnet=rats::infohash::isMagnetInput(query);
     exactSearchMode_=magnet || !exact.isEmpty();
@@ -1251,21 +1291,37 @@ void MainWindow::performSearch(const QString& query, bool allowNetwork)
     applySearchSort();
     if (exactSearchMode_) {
         currentSearchVariants_.clear();
-        if (exact.isEmpty()) { showStatusMessage(tr("Invalid or unsupported infohash"),8000); return; }
-        if (!app_->api()) { showStatusMessage(tr("BitTorrent network unavailable"),8000); return; }
+        exactStatus_->show();
+        exactCancel_->hide();
+        exactRetry_->hide();
+        exactStatusLabel_->setText(tr("Checking local database..."));
+        if (exact.isEmpty()) { finishExactStatus(tr("Invalid or unsupported infohash"), false); return; }
+        if (!app_->api()) { finishExactStatus(tr("BitTorrent network unavailable"), true); return; }
         QJsonObject params{{"query",exact},{"safeSearch",req.safeSearch},{"type",req.contentType},{"allowNetwork",allowNetwork},
             {"size",QJsonObject{{"min",QJsonValue(req.sizeMin)},{"max",QJsonValue(req.sizeMax)}}},
             {"files",QJsonObject{{"min",req.filesMin},{"max",req.filesMax}}}};
-        showStatusMessage(tr("Looking up torrent metadata..."),0);
-        app_->api()->call("search.exact",params,[self=QPointer<MainWindow>(this),generation,exact](const Result& result) {
-            if (!self || self->searchGeneration_!=generation) return;
-            if (!result.ok()) { self->showStatusMessage(result.error(),8000); return; }
-            auto t=codec::torrentFromJson(result.data().toObject());
-            if (!t.isValid() || t.hash.compare(exact,Qt::CaseInsensitive)!=0) return;
-            SearchHit hit; hit.torrent=t;
-            self->searchResultModel->addResult(hit);
-            self->showStatusMessage(result.data().toObject()["fromDHT"].toBool()
-                ? tr("Found torrent via DHT") : tr("Found torrent in local index"),5000);
+        QTimer::singleShot(0, this, [self=QPointer<MainWindow>(this), generation, exact, params]() {
+            if (!self || self->searchGeneration_ != generation) return;
+            self->app_->api()->exactLookup(params, [self,generation,exact](const Result& result) {
+                if (!self || self->searchGeneration_!=generation) return;
+                if (!result.ok()) { self->finishExactStatus(tr("Search failed: %1").arg(result.error()), true); return; }
+                auto t=codec::torrentFromJson(result.data().toObject());
+                if (!t.isValid() || t.hash.compare(exact,Qt::CaseInsensitive)!=0) {
+                    self->finishExactStatus(tr("Invalid metadata result"), true);
+                    return;
+                }
+                SearchHit hit; hit.torrent=t;
+                self->searchResultModel->addResult(hit);
+                self->finishExactStatus(result.data().toObject()["fromDHT"].toBool()
+                    ? tr("Metadata received and indexed") : tr("Found torrent in local index"), false);
+            }, [self,generation]() {
+                if (!self || self->searchGeneration_ != generation) return;
+                self->exactStatusLabel_->setText(tr("Not in local index. Retrieving metadata from the network..."));
+                self->exactElapsed_.start();
+                self->exactElapsedLabel_->setText(tr("Elapsed: %1 s").arg(0));
+                self->exactCancel_->show();
+                self->exactTimer_->start();
+            });
         });
         return;
     }
