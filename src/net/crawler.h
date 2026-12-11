@@ -107,6 +107,7 @@ private:
 
     P2PTransport* transport_;
     bool running_ = false;
+    quint64 runEpoch_ = 0;
     int discoveredCount_ = 0;
     int activeFetches_ = 0;
     QTimer* walkTimer_;

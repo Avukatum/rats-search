@@ -1466,6 +1466,26 @@ La aplicación se cerrará y se reiniciará automáticamente.
     <message><source>Refresh data</source><translation>Actualizar datos</translation></message>
     <message><source>Stop refresh (%1/%2)</source><translation>Detener actualización (%1/%2)</translation></message>
     <message><source>Stopping (%1/%2)</source><translation>Deteniendo (%1/%2)</translation></message>
+    <message>
+        <source>Paused</source>
+        <translation>En pausa</translation>
+    </message>
+    <message>
+        <source>Rats P2P: Paused</source>
+        <translation>Rats P2P: En pausa</translation>
+    </message>
+    <message>
+        <source>Pause indexing</source>
+        <translation>Pausar indexación</translation>
+    </message>
+    <message>
+        <source>Resume indexing</source>
+        <translation>Reanudar indexación</translation>
+    </message>
+    <message>
+        <source>Indexing paused; network connection remains active.</source>
+        <translation>Indexación en pausa; la conexión de red sigue activa.</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>

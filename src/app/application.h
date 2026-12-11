@@ -80,6 +80,9 @@ public:
     // subsystem (the database) fails. Idempotent.
     bool start();
     void stop();
+    bool indexingPaused() const;
+    bool spiderIndexingEnabled() const;
+    void setIndexingPaused(bool paused);
 
     const Options& options() const;
 
@@ -108,7 +111,11 @@ public:
     rest::ApiRouter* api() const;
     peer::PeerApi* peerApi() const;
 
+signals:
+    void indexingPausedChanged(bool paused);
+
 private:
+    void applyIndexingState();
     void applyConfig(); // push current config values into the services
     void wireSignals(); // connect cross-service signals
 

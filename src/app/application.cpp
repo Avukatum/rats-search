@@ -44,6 +44,7 @@ using namespace rats;
 struct Application::Private {
     Application::Options options;
     bool running = false;
+    bool indexingPaused = false;
 
     // Adapters (owned, constructed in dependency order)
     std::unique_ptr<ConfigStore> config;
@@ -176,7 +177,7 @@ void Application::applyConfig()
         c->bep51Enabled(), c->spiderPoolSize());
     if (!d_->running) d_->transport->setRatsP2pEnabled(c->ratsP2pEnabled());
     d_->trackers->setInfoScrapingEnabled(c->trackerInfoEnabled());
-    d_->replication->setEnabled(c->p2pReplication() && d_->transport->ratsP2pEnabled());
+    d_->replication->setEnabled(!d_->indexingPaused && c->p2pReplication() && d_->transport->ratsP2pEnabled());
     // One value drives both: what we actually do when asked, and what we tell
     // peers we would do. They must not disagree, or peers offer us to users who
     // will only ever get a refusal.
@@ -199,22 +200,35 @@ void Application::applyConfig()
     common::applyLogSizeBudget(c->logMaxSizeMb());
     d_->searchHistory->setEnabled(c->searchHistoryEnabled());
 
-    // Reflect runtime toggles of the crawler and replication. Only act once the
-    // subsystems are up (applyConfig also runs at construction, before start(),
-    // where start() itself does the initial launch). start()/stop() are
-    // idempotent.
-    if (d_->running) {
-        if ((c->indexerEnabled() || d_->options.forceSpider) &&
-            (c->announceDiscoveryEnabled() || c->getPeersDiscoveryEnabled() || c->bep51Enabled()))
-            d_->crawler->start();
-        else
-            d_->crawler->stop();
+    if (d_->running) applyIndexingState();
+}
 
-        if (c->p2pReplication() && d_->transport->ratsP2pEnabled())
-            d_->replication->start();
-        else
-            d_->replication->stop();
-    }
+bool Application::indexingPaused() const { return d_->indexingPaused; }
+
+bool Application::spiderIndexingEnabled() const
+{
+    const auto* c = d_->config.get();
+    return (c->indexerEnabled() || d_->options.forceSpider) &&
+        (c->announceDiscoveryEnabled() || c->getPeersDiscoveryEnabled() || c->bep51Enabled());
+}
+
+void Application::applyIndexingState()
+{
+    const bool replicate = !d_->indexingPaused && d_->config->p2pReplication() && d_->transport->ratsP2pEnabled();
+    d_->replication->setEnabled(replicate);
+    if (!d_->indexingPaused && spiderIndexingEnabled()) d_->crawler->start();
+    else d_->crawler->stop();
+    if (replicate) d_->replication->start();
+    else d_->replication->stop();
+}
+
+void Application::setIndexingPaused(bool paused)
+{
+    if (!d_->running || d_->indexingPaused == paused) return;
+    d_->indexingPaused = paused;
+    applyIndexingState();
+    qInfo() << "[Application] automatic indexing paused:" << paused;
+    emit indexingPausedChanged(paused);
 }
 
 void Application::wireSignals()
@@ -222,6 +236,7 @@ void Application::wireSignals()
     // Newly crawled torrents flow into the single insertion path.
     connect(d_->crawler.get(), &net::Crawler::discovered, d_->indexing.get(),
         [this](const domain::Torrent& t, int source) {
+            if (d_->indexingPaused) return;
             const auto result = d_->indexing->insert(t);
             d_->crawler->recordIndexResult(source, result.success, result.alreadyExists,
                 result.error.startsWith(QStringLiteral("Rejected: ")));
@@ -283,11 +298,7 @@ bool Application::start()
     d_->transport->start();
     d_->crawler->applySpiderPoolCapacity();
 
-    if ((d_->config->indexerEnabled() || d_->options.forceSpider) &&
-        (d_->config->announceDiscoveryEnabled() || d_->config->getPeersDiscoveryEnabled() || d_->config->bep51Enabled()))
-        d_->crawler->start();
-    if (d_->config->p2pReplication() && d_->transport->ratsP2pEnabled())
-        d_->replication->start();
+    applyIndexingState();
 
     // Restore any in-progress downloads.
     d_->downloads->loadSession(d_->options.dataDirectory + QStringLiteral("/torrents_session.json"));

@@ -47,6 +47,7 @@ private:
     std::atomic<int> receivedThisCycle_ { 0 };
     qint64 totalReplicated_ = 0;
     bool enabled_ = false;
+    quint64 runEpoch_ = 0;
 };
 
 } // namespace rats::service

@@ -1465,6 +1465,26 @@ Do you want to install the update now?</source>
     <message><source>Refresh data</source><translation>データを更新</translation></message>
     <message><source>Stop refresh (%1/%2)</source><translation>更新を停止 (%1/%2)</translation></message>
     <message><source>Stopping (%1/%2)</source><translation>停止中 (%1/%2)</translation></message>
+    <message>
+        <source>Paused</source>
+        <translation>一時停止</translation>
+    </message>
+    <message>
+        <source>Rats P2P: Paused</source>
+        <translation>Rats P2P: 一時停止</translation>
+    </message>
+    <message>
+        <source>Pause indexing</source>
+        <translation>インデックス作成を一時停止</translation>
+    </message>
+    <message>
+        <source>Resume indexing</source>
+        <translation>インデックス作成を再開</translation>
+    </message>
+    <message>
+        <source>Indexing paused; network connection remains active.</source>
+        <translation>インデックス作成は一時停止中ですが、ネットワーク接続は維持されます。</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>

@@ -1418,3 +1418,10 @@ QWidget#migrationSplash QProgressBar {
 QWidget#migrationSplash QProgressBar::chunk {
     border-radius: 8px;
 }
+
+/* Automatic indexing toggle; inherits the active theme's button colors. */
+QPushButton#indexingPauseButton {
+    padding: 0;
+    font-size: 20px;
+    min-height: 0;
+}

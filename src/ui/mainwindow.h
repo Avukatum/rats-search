@@ -191,6 +191,7 @@ private:
     void saveSettings();
     // Recompute p2pState_ from the transport, then repaint. Call this one.
     void refreshP2PStatus();
+    void updateIndexingPauseButton();
     // Render the current p2pState_ into the status-bar indicator.
     void paintP2PIndicator();
     bool showAgreementDialog(); // Show EULA on first launch, returns true if accepted
@@ -220,6 +221,7 @@ private:
     rats::app::Application* app_ = nullptr;
 
     // UI Components
+    QPushButton* indexingPauseButton_ = nullptr;
     QLineEdit* searchLineEdit = nullptr;
     QCompleter* searchCompleter = nullptr; // history dropdown on searchLineEdit
     QStringListModel* searchHistoryModel = nullptr; // completer's backing model

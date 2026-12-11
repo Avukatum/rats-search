@@ -232,6 +232,16 @@ void MainWindow::setupUi()
     QLabel* titleLabel = new QLabel("Rats Search");
     titleLabel->setObjectName("titleLabel");
     searchLayout->addWidget(titleLabel);
+    indexingPauseButton_ = new QPushButton(this);
+    indexingPauseButton_->setObjectName("indexingPauseButton");
+    indexingPauseButton_->setFixedSize(44, 44);
+    indexingPauseButton_->setAutoDefault(false);
+    indexingPauseButton_->setCursor(Qt::PointingHandCursor);
+    searchLayout->addWidget(indexingPauseButton_);
+    connect(indexingPauseButton_, &QPushButton::clicked, this, [this]() {
+        app_->setIndexingPaused(!app_->indexingPaused());
+    });
+    updateIndexingPauseButton();
 
     searchLayout->addSpacing(20);
 
@@ -638,6 +648,11 @@ void MainWindow::connectSignals()
     connectDetailsSignals();
     connectServiceSignals();
     connectPeerSignals();
+    connect(app_, &rats::app::Application::indexingPausedChanged, this, [this](bool) {
+        updateIndexingPauseButton();
+        refreshP2PStatus();
+        refreshSpiderStatus();
+    });
 
     // Immediate settings application.
     // Language changes are handled by Application, which owns the translators.
@@ -648,6 +663,8 @@ void MainWindow::connectSignals()
                 qInfo() << "Interface font changed to" << config->uiFontFamily() << config->uiFontScale() << "%";
                 applyTheme(config->darkMode());
             }
+            refreshP2PStatus();
+            refreshSpiderStatus();
             if (keys.contains(QStringLiteral("peerFeed"))) updateFeedTabVisibility();
             if ((keys.contains(QStringLiteral("safeSearch")) || keys.contains(QStringLiteral("searchTransliteration")))
                 && !currentSearchQuery_.isEmpty())
@@ -2008,8 +2025,19 @@ void MainWindow::onPeerCountChanged(int count)
     refreshP2PStatus();
 }
 
+void MainWindow::updateIndexingPauseButton()
+{
+    if (!indexingPauseButton_ || !app_) return;
+    const bool paused = app_->indexingPaused();
+    indexingPauseButton_->setText(paused ? QStringLiteral("▶") : QStringLiteral("⏸"));
+    const QString label = paused ? tr("Resume indexing") : tr("Pause indexing");
+    indexingPauseButton_->setToolTip(label);
+    indexingPauseButton_->setAccessibleName(label);
+}
+
 void MainWindow::refreshP2PStatus()
 {
+    if (!p2pStatusLabel) return;
     auto* transport = app_ ? app_->transport() : nullptr;
     if (!transport || !transport->isRunning()) {
         p2pState_ = P2PState::NotStarted;
@@ -2029,8 +2057,10 @@ void MainWindow::refreshSpiderStatus()
     // signal: Application::start() runs before MainWindow exists, so the initial
     // "Active" is emitted with nobody connected yet.
     auto* crawler = app_ ? app_->crawler() : nullptr;
+    if (!spiderStatusLabel) return;
     const bool running = crawler && crawler->isRunning();
-    QString status = tr("🕷️ Spider: %1").arg(running ? tr("Active") : tr("Stopped"));
+    const bool paused = app_ && app_->indexingPaused() && app_->spiderIndexingEnabled();
+    QString status = tr("🕷️ Spider: %1").arg(paused ? tr("Paused") : running ? tr("Active") : tr("Stopped"));
     QString tooltip;
     if (running) {
         if (const auto sample = crawler->recentIndexRate()) {
@@ -2072,6 +2102,10 @@ void MainWindow::paintP2PIndicator()
         break;
     }
 
+    const bool paused = app_ && app_->indexingPaused() &&
+        (p2pState_ == P2PState::Connected || p2pState_ == P2PState::NoConnection);
+    if (paused) statusText = tr("Rats P2P: Paused");
+    p2pStatusLabel->setToolTip(paused ? tr("Indexing paused; network connection remains active.") : QString());
     p2pStatusLabel->setText(QString("%1 %2").arg(indicator, statusText));
 }
 
@@ -2728,7 +2762,7 @@ void MainWindow::changeEvent(QEvent* event)
     QMainWindow::changeEvent(event);
     if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange
         || event->type() == QEvent::LanguageChange) {
-        QTimer::singleShot(0, this, [this]() { updateRefreshButtonSize(); updateRefreshButton(); });
+        QTimer::singleShot(0, this, [this]() { updateRefreshButtonSize(); updateRefreshButton(); updateIndexingPauseButton(); refreshP2PStatus(); refreshSpiderStatus(); });
     }
 
     if (event->type() == QEvent::WindowStateChange) {

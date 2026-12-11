@@ -36,6 +36,7 @@ void ReplicationService::start()
 {
     if (!enabled_ || timer_->isActive())
         return;
+    ++runEpoch_;
     interval_ = kInitialIntervalMs;
     receivedThisCycle_ = 0;
     timer_->start(interval_);
@@ -82,7 +83,7 @@ void ReplicationService::reportDiagnostics()
 
 void ReplicationService::performCycle()
 {
-    if (!enabled_) {
+    if (!enabled_ || !timer_->isActive()) {
         stop();
         return;
     }
@@ -95,7 +96,8 @@ void ReplicationService::performCycle()
 
     // After peers have had time to reply, adapt the interval: back off when we
     // are pulling a lot, speed up when the well is dry.
-    QTimer::singleShot(kSettleDelayMs, this, [this]() {
+    QTimer::singleShot(kSettleDelayMs, this, [this, runEpoch = runEpoch_]() {
+        if (!timer_->isActive() || runEpoch != runEpoch_) return;
         const int received = receivedThisCycle_.load();
         interval_ = received > kBusyThreshold ? qMin(kMaxIntervalMs, received * kBackoffPerTorrentMs) : kIdleIntervalMs;
         if (timer_->isActive())

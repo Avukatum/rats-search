@@ -1466,6 +1466,26 @@ Voulez-vous installer la mise à jour maintenant ?</translation>
     <message><source>Refresh data</source><translation>Actualiser les données</translation></message>
     <message><source>Stop refresh (%1/%2)</source><translation>Arrêter l’actualisation (%1/%2)</translation></message>
     <message><source>Stopping (%1/%2)</source><translation>Arrêt en cours (%1/%2)</translation></message>
+    <message>
+        <source>Paused</source>
+        <translation>En pause</translation>
+    </message>
+    <message>
+        <source>Rats P2P: Paused</source>
+        <translation>Rats P2P : En pause</translation>
+    </message>
+    <message>
+        <source>Pause indexing</source>
+        <translation>Suspendre l’indexation</translation>
+    </message>
+    <message>
+        <source>Resume indexing</source>
+        <translation>Reprendre l’indexation</translation>
+    </message>
+    <message>
+        <source>Indexing paused; network connection remains active.</source>
+        <translation>Indexation suspendue ; la connexion réseau reste active.</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>

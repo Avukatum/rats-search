@@ -325,7 +325,7 @@ void PeerApi::handleTorrentResponse(const QString& peerId, const QJsonObject& da
 
 void PeerApi::handleFeedResponse(const QString& peerId, const QJsonObject& data)
 {
-    if (!app_->config() || !app_->config()->peerFeedEnabled()) return;
+    if (app_->indexingPaused() || !app_->config() || !app_->config()->peerFeedEnabled()) return;
     service::FeedService* feed = app_->feed();
     if (!feed)
         return;
@@ -355,7 +355,7 @@ void PeerApi::handleFeedResponse(const QString& peerId, const QJsonObject& data)
 
 void PeerApi::handleRandomTorrentsResponse(const QString& peerId, const QJsonObject& data)
 {
-    if (!app_->config() || !app_->config()->p2pReplication()) return;
+    if (app_->indexingPaused() || !app_->config() || !app_->config()->p2pReplication()) return;
     const QJsonArray torrents = data["torrents"].toArray();
     int inserted = 0;
     for (const QJsonValue& v : torrents) {
@@ -430,7 +430,7 @@ void PeerApi::onPeerConnected(const QString& peerId)
     }
 
     // Ask for an initial replication batch when replication is enabled.
-    if (app_->config() && app_->config()->p2pReplication())
+    if (!app_->indexingPaused() && app_->config() && app_->config()->p2pReplication())
         transport->sendMessage(peerId, "randomTorrents", QJsonObject { { "limit", 5 } });
 }
 
@@ -440,6 +440,7 @@ void PeerApi::onPeerConnected(const QString& peerId)
 
 bool PeerApi::insertFromPeer(const QJsonObject& data, bool trackReplication, bool diagnoseRandom)
 {
+    if (app_->indexingPaused()) return false;
     using D = common::ReplicationDiagnostics;
     domain::Torrent torrent = domain::codec::torrentFromJson(data);
     const QString hash = torrent.hash;

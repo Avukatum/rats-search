@@ -65,12 +65,12 @@ void Crawler::syncDiscoveryCallbacks()
     if (!bt) return;
     auto callback = [this](Source source) -> librats::SpiderAnnounceCallback {
         if (!running_ || !enabled_[source]) return {};
-        return [this, source](const librats::InfoHash& hash, const librats::Address& endpoint) {
+        return [this, source, runEpoch = runEpoch_](const librats::InfoHash& hash, const librats::Address& endpoint) {
             const std::array<uint8_t, 20> infoHash = hash;
             const auto ip = endpoint.ip.to_string();
             const auto port = endpoint.port;
-            QMetaObject::invokeMethod(this, [this, source, infoHash, ip, port] {
-                onDiscovery(source, infoHash, ip, port);
+            QMetaObject::invokeMethod(this, [this, source, infoHash, ip, port, runEpoch] {
+                if (running_ && runEpoch == runEpoch_) onDiscovery(source, infoHash, ip, port);
             }, Qt::QueuedConnection);
         };
     };
@@ -90,6 +90,7 @@ bool Crawler::start()
     if (!enabled_[Announce] && !enabled_[GetPeers] && !enabled_[Sample]) return false;
     if (appliedSpiderPoolSize_ != spiderPoolSize_) applySpiderPoolCapacity();
     running_ = true;
+    ++runEpoch_;
     indexRateClock_.start();
     indexRate_.start();
     if (!metadataReportClock_.isValid()) metadataReportClock_.start();
@@ -587,6 +588,7 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
     activeHashes_.insert(request.infoHash);
     const auto startedAt = std::chrono::steady_clock::now();
     const quint64 startedEpoch = modeEpoch_;
+    const quint64 runEpoch = runEpoch_;
     const auto waitMs = std::chrono::duration_cast<std::chrono::milliseconds>(startedAt - request.queuedAt).count();
     const auto hash = request.infoHash;
     const unsigned attempt = retryHistory_.failures(hash, startedAt) + 1;
@@ -596,7 +598,7 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
     const uint16_t peerPort = source == Announce ? request.port : 0;
     if (bep33Enabled_) transport_->prepareDhtCounts(hash);
 
-    auto onResult = [this, hash, peerIp, peerPort, source, startedAt, waitMs, startedEpoch, timeoutMs, attempt, retryBucket](
+    auto onResult = [this, hash, peerIp, peerPort, source, startedAt, waitMs, startedEpoch, timeoutMs, attempt, retryBucket, runEpoch](
         const librats::bittorrent::TorrentInfo& info, bool success, const std::string& error) {
         const bool ok = success && info.is_valid();
         const auto fetchMs = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -617,7 +619,7 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
             qWarning() << "Crawler unexpected metadata failure:" << QString::fromStdString(error);
         }
         const domain::Torrent torrent = ok ? toDomainTorrent(hash, info, peerIp, int(peerPort)) : domain::Torrent{};
-        QMetaObject::invokeMethod(this, [this, source, hash, ok, torrent, startedEpoch, retryBucket, fetchMs, cancelled, reason, timeoutMs, waitMs] {
+        QMetaObject::invokeMethod(this, [this, source, hash, ok, torrent, startedEpoch, retryBucket, fetchMs, cancelled, reason, timeoutMs, waitMs, runEpoch] {
             if (!metadataReportClock_.isValid()) metadataReportClock_.start();
             auto& aggregate = metadataResults_[{source, timeoutMs, retryBucket, reason}];
             ++aggregate.count;
@@ -642,20 +644,22 @@ void Crawler::fetchMetadata(const MetadataRequest& request)
             --stats_[source].active;
             activeHashes_.erase(hash);
             pendingHashes_.erase(hash);
+            const bool currentRun = running_ && runEpoch == runEpoch_;
             if (ok) {
-                retryHistory_.success(hash);
                 ++stats_[source].ok;
                 count(source, Ok);
+                if (!currentRun) return;
+                retryHistory_.success(hash);
                 if (recentHashes_.insert(hash).second) recentOrder_.push_back(hash);
                 if (recentOrder_.size() > MAX_RECENT_HASHES) {
                     recentHashes_.erase(recentOrder_.front());
                     recentOrder_.pop_front();
                 }
-                if (running_) onMetadataReceived(torrent, source);
+                onMetadataReceived(torrent, source);
             } else {
                 ++stats_[source].failed;
                 count(source, Failed);
-                if (!cancelled) retryHistory_.fail(hash, std::chrono::steady_clock::now());
+                if (currentRun && !cancelled) retryHistory_.fail(hash, std::chrono::steady_clock::now());
             }
         }, Qt::QueuedConnection);
     };

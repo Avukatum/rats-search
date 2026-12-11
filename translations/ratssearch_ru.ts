@@ -1500,6 +1500,26 @@ Do you want to install the update now?</source>
         <source>Found torrent in local index</source>
         <translation>Торрент найден в локальном индексе</translation>
     </message>
+    <message>
+        <source>Paused</source>
+        <translation>Пауза</translation>
+    </message>
+    <message>
+        <source>Rats P2P: Paused</source>
+        <translation>Rats P2P: Пауза</translation>
+    </message>
+    <message>
+        <source>Pause indexing</source>
+        <translation>Приостановить индексацию</translation>
+    </message>
+    <message>
+        <source>Resume indexing</source>
+        <translation>Возобновить индексацию</translation>
+    </message>
+    <message>
+        <source>Indexing paused; network connection remains active.</source>
+        <translation>Индексация приостановлена; сетевое соединение остаётся активным.</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
