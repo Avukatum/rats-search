@@ -2,16 +2,25 @@
 [CmdletBinding()]
 param(
     [string]$DataDirectory,
-    [switch]$IncludeDetails
+    [switch]$IncludeDetails,
+    [switch]$RecoverOnly
 )
 $ErrorActionPreference = 'Stop'
 $helper = Join-Path $PSScriptRoot 'diagnostics\diagnostics-common.ps1'
 if (-not (Test-Path -LiteralPath $helper)) { $helper = Join-Path $PSScriptRoot 'diagnostics-common.ps1' }
 . $helper
 $DataDirectory = Resolve-KRDataDirectory $DataDirectory
+$operationLock = Enter-KRDiagnosticsLock $DataDirectory
+try {
 $statePath = Join-Path $DataDirectory 'krats-diagnostics-session.json'
 $detailPath = Join-Path $DataDirectory 'krats-detailed-logging.flag'
-if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) { throw 'No diagnostics session found.' }
+if ($RecoverOnly -or -not (Test-Path -LiteralPath $statePath -PathType Leaf)) {
+    if ((Test-Path -LiteralPath $statePath) -or (Test-Path -LiteralPath $detailPath)) {
+        Save-KRInterruptedSession $DataDirectory (Join-Path $PSScriptRoot 'diagnostic-results')
+    } else { Write-Host 'No diagnostics session is active.' }
+    return
+}
+Write-Host 'Checking application and diagnostic processes...'
 $s = Get-Content -LiteralPath $statePath -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($s.id -notmatch '^[0-9a-f]{32}$' -or -not [IO.Path]::IsPathRooted($s.folder) -or
     -not ([IO.Path]::GetFileName($s.folder).EndsWith('-' + $s.id.Substring(0,8)))) { throw 'Invalid session state; refusing to act.' }
@@ -100,11 +109,12 @@ if ($monitor) {
     } finally { $monitor.Dispose() }
 }
 # Legacy state or a partially written state: refuse an unidentified matching worker.
-$unverifiedWorkers = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction Stop |
+$unverifiedWorkers = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -OperationTimeoutSec 5 -ErrorAction Stop |
     Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($folder,[StringComparison]::OrdinalIgnoreCase) -ge 0 -and $_.CommandLine -match 'monitor-diagnostics\.ps1' })
 if ($unverifiedWorkers.Count) { throw "Unverified monitor PID $($unverifiedWorkers.ProcessId -join ', '); state retained." }
 $monitorStatus = if ($stopOutcomes.monitor -eq 'forced') { 'forced' } elseif (Test-Path -LiteralPath $done) { (Get-Content -LiteralPath $done -Raw).Trim() } else { 'exitedWithoutMarker' }
 if ($monitorStatus -ne 'ok') { Write-Warning "Monitor status: $monitorStatus" }
+Write-Host 'Collecting final settings and database inventory...'
 Save-KRSnapshot $DataDirectory $folder 'after'
 if ($to -lt $from) { throw 'Session end precedes start.' }
 # The application log has local wall time, not an offset. Refuse ambiguous
@@ -125,12 +135,21 @@ $files = @(Get-ChildItem -LiteralPath $DataDirectory -File | Where-Object { $_.N
 $manifestFiles = @()
 $earliest = $null; $latest = $null; $total = 0
 foreach ($file in $files) {
+    Write-Host ("Reading {0} ({1:N1} MiB)..." -f $file.Name,($file.Length / 1MB))
+    $readProgress = [Diagnostics.Stopwatch]::StartNew()
+    $scanned = 0L
     $first = $null; $last = $null; $n = 0; $readError = $null
     $reader = $null; $writer = $null; $includePrevious = $false
     try {
         $share = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
         $reader = [IO.StreamReader]::new([IO.FileStream]::new($file.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, $share))
         while (($line = $reader.ReadLine()) -ne $null) {
+            $scanned++
+            if (($scanned % 4096) -eq 0 -and $readProgress.ElapsedMilliseconds -ge 2000) {
+                $percent = if ($file.Length -gt 0) { [Math]::Min(100,[int](100.0 * $reader.BaseStream.Position / $file.Length)) } else { 100 }
+                Write-Host ("  {0}: {1}% read, {2} lines scanned, {3} selected" -f $file.Name,$percent,$scanned,$n)
+                $readProgress.Restart()
+            }
             if ($line -notmatch '^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})\]') {
                 if ($includePrevious -and $writer) { $writer.WriteLine($line); $n++; $total++ }
                 continue
@@ -156,7 +175,7 @@ $manifest = [ordered]@{ session=$s.id; from=$from.ToString('o'); to=$to.ToString
     monitorStatus=$monitorStatus; stopOutcomes=$stopOutcomes; appRunningAtExport=$appRunning; possibleStartGap=$possibleStartGap; earliestAvailable=$earliest;
     latestAvailable=$latest; exportedLines=$total; files=$manifestFiles; intervalSeconds=$s.intervalSeconds;
     note='Log time is local. Retention/rotation, buffering, restart or live export may leave gaps. No guarantee of completeness or anonymization.' }
-$sessionNames = @('start.txt','end.txt','process.csv','network.csv','settings-before.json','settings-after.json','db-before.csv','db-after.csv','monitor.started','monitor.done','monitor-error.txt','launch-error.txt','app.identity.json','daemon.identity.json','session.owner')
+$sessionNames = @('start.txt','end.txt','process.csv','network.csv','settings-before.json','settings-after.json','db-before.csv','db-after.csv','monitor.started','monitor.done','monitor-error.txt','monitor.stdout.txt','monitor.stderr.txt','launch-error.txt','app.identity.json','daemon.identity.json','session.owner')
 $manifest.sessionFolderOwned = $ownedFolder
 $manifest.missingSessionFiles = @($sessionNames | Where-Object { -not (Test-Path -LiteralPath (Join-Path $folder $_) -PathType Leaf) })
 $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $stage 'manifest.json') -Encoding UTF8
@@ -170,9 +189,12 @@ foreach ($name in $sessionNames) {
     }
 }
 $stageFiles = @(Get-ChildItem -LiteralPath $stage -File)
+Write-Host 'Compressing diagnostic export (large files can take time)...'
 Compress-Archive -LiteralPath @($stageFiles | ForEach-Object { $_.FullName }) -DestinationPath $zip -CompressionLevel Optimal
 # Confirm every archive entry before deleting anything. Keep ZIP and inputs on error.
+Write-Host 'Verifying ZIP entries and SHA-256 hashes...'
 $verified = Confirm-KRArchive $zip $stageFiles
+Write-Host 'Cleaning verified copies...'
 foreach ($file in $stageFiles) { Remove-KRVerifiedCopy $file.FullName $verified[$file.Name] }
 if (-not @(Get-ChildItem -LiteralPath $stage -Force).Count) { Remove-Item -LiteralPath $stage }
 if ($ownedFolder) {
@@ -189,3 +211,4 @@ Remove-Item -LiteralPath $statePath
 if ($possibleStartGap -or $appRunning -or $total -eq 0) { Write-Warning 'Export may be incomplete; see manifest.json. Prefer normal application shutdown before export.' }
 Write-Host "Created: $zip"
 Write-Host 'Review before sharing: selected log lines can still contain private identifiers.'
+} finally { $operationLock.Dispose() }

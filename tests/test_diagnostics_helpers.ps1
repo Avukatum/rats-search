@@ -32,6 +32,33 @@ try {
     } finally { $self.Dispose() }
     if (-not (Test-KRDaemonConfig 'krsearchd.exe --config "C:/test space/sphinx.conf"' 'C:\test space')) { throw 'Config slash normalization failed.' }
     if (Test-KRDaemonConfig 'krsearchd.exe --config "C:/other/sphinx.conf"' 'C:\test space') { throw 'Foreign config accepted.' }
+    # Synthetic abandoned state and flag: recovery preserves both and raw logs.
+    $data = Join-Path $root 'data'
+    $out = Join-Path $root 'recovery'
+    [IO.Directory]::CreateDirectory($data) | Out-Null
+    $state = Join-Path $data 'krats-diagnostics-session.json'
+    $flag = Join-Path $data 'krats-detailed-logging.flag'
+    $raw = Join-Path $data 'rats-search.log'
+    Write-KRNewFile $state 'synthetic interrupted state'
+    Write-KRNewFile $flag 'synthetic flag'
+    Write-KRNewFile $raw 'raw log must remain'
+    $lock = Enter-KRDiagnosticsLock $data
+    try {
+        $blocked = $false
+        try { $otherLock = Enter-KRDiagnosticsLock $data; $otherLock.Dispose() } catch { $blocked = $true }
+        if (-not $blocked) { throw 'Concurrent diagnostics operation was accepted.' }
+        Save-KRInterruptedSession $data $out
+        if ((Test-Path -LiteralPath $state) -or (Test-Path -LiteralPath $flag)) { throw 'Stale controls were not released.' }
+        $saved = @(Get-ChildItem -LiteralPath $out -Directory)
+        if ($saved.Count -ne 1 -or [IO.File]::ReadAllText((Join-Path $saved[0].FullName 'krats-diagnostics-session.json')) -ne 'synthetic interrupted state' -or
+            [IO.File]::ReadAllText((Join-Path $saved[0].FullName 'krats-detailed-logging.flag')) -ne 'synthetic flag') { throw 'Recovery records were not preserved.' }
+        if ([IO.File]::ReadAllText($raw) -ne 'raw log must remain') { throw 'Raw log changed.' }
+        Write-KRNewFile $flag 'orphan flag'
+        Save-KRInterruptedSession $data $out
+        if (Test-Path -LiteralPath $flag) { throw 'Orphan flag still blocks Start.' }
+    } finally { $lock.Dispose() }
+    $lock = Enter-KRDiagnosticsLock $data
+    $lock.Dispose()
     Write-Host 'Diagnostic helper regression tests passed.'
 } finally {
     # Only the unique synthetic test directory, not real diagnostics.

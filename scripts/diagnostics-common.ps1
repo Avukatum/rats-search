@@ -119,6 +119,7 @@ function Confirm-KRArchive([string]$Zip,[object[]]$Files) {
     $verified = @{}
     try {
         foreach ($file in $Files) {
+            Write-Host ("  Verifying {0} ({1:N1} MiB)..." -f $file.Name,($file.Length / 1MB))
             Assert-KRPlainPath $file.FullName
             $entries = @($archive.Entries | Where-Object { $_.FullName -ceq $file.Name })
             if ($entries.Count -ne 1 -or $entries[0].Length -ne $file.Length) { throw "ZIP entry missing or length mismatch: $($file.Name)" }
@@ -137,4 +138,54 @@ function Remove-KRVerifiedCopy([string]$Path,[string]$Hash) {
         if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $Hash) { throw 'File changed after archive verification.' }
         Remove-Item -LiteralPath $Path -ErrorAction Stop
     } catch { Write-Warning "Retained $Path : $_" }
+}
+
+# Exclusive handle serializes Start/Stop, including separate Explorer windows.
+# The empty lock file is deliberately retained; only the handle represents a lock.
+function Enter-KRDiagnosticsLock([string]$DataDirectory) {
+    $path = Join-Path $DataDirectory 'krats-diagnostics.lock'
+    Assert-KRPlainPath $path
+    try { [IO.File]::Open($path,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None) }
+    catch { throw 'Another diagnostics operation is running, or its lock is inaccessible. Close that operation and retry.' }
+}
+function Assert-KRNoDiagnosticsProcesses {
+    $apps = @(Get-Process -Name KRSearch,RatsSearch,krsearchd,searchd -ErrorAction SilentlyContinue)
+    if ($apps.Count) { throw "Application/daemon still running (PID $($apps.Id -join ', ')). Close normally and run Stop." }
+    $workers = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -OperationTimeoutSec 5 -ErrorAction Stop |
+        Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match '(?i)monitor-diagnostics\.ps1' })
+    if ($workers.Count) { throw "Diagnostic monitor still running (PID $($workers.ProcessId -join ', ')). Run Stop to finish the active session." }
+}
+# Preserve stale control records separately; never delete or scan raw logs here.
+# Caller holds the diagnostics lock. No process may be active.
+function Save-KRInterruptedSession([string]$DataDirectory,[string]$OutputDirectory) {
+    $state = Join-Path $DataDirectory 'krats-diagnostics-session.json'
+    $flag = Join-Path $DataDirectory 'krats-detailed-logging.flag'
+    $records = @($state,$flag | Where-Object { Test-Path -LiteralPath $_ })
+    if (-not $records.Count) { return }
+    Assert-KRNoDiagnosticsProcesses
+    foreach ($path in $records) {
+        Assert-KRPlainPath $path
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Invalid control file: $path" }
+    }
+    Assert-KRPlainPath $OutputDirectory
+    $folder = Join-Path $OutputDirectory ('interrupted-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N'))
+    [IO.Directory]::CreateDirectory($folder) | Out-Null
+    # Copy and verify both records first; do not remove originals on copy failure.
+    $hashes = @{}
+    foreach ($path in $records) {
+        $target = Join-Path $folder ([IO.Path]::GetFileName($path))
+        Copy-Item -LiteralPath $path -Destination $target -ErrorAction Stop
+        $hashes[$path] = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
+        if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $hashes[$path]) { throw 'Recovery copy verification failed.' }
+    }
+    Write-KRNewFile (Join-Path $folder 'recovery.txt') 'Interrupted session control records preserved. Original session folder and application logs remain unchanged. No log export was performed; raw logs may rotate later.'
+    Assert-KRNoDiagnosticsProcesses
+    # Release flag first, then state; leave state if the flag cannot be released.
+    foreach ($path in @($flag,$state)) {
+        if ($hashes.ContainsKey($path)) {
+            if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $hashes[$path]) { throw 'Control record changed during recovery.' }
+            Remove-Item -LiteralPath $path -ErrorAction Stop
+        }
+    }
+    Write-Warning "Interrupted session saved without log export: $folder"
 }

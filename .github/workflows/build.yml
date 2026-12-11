@@ -215,7 +215,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $diagDir | Out-Null
           Copy-Item "scripts/collect-v18-process.ps1","scripts/export-v18-diagnostics.ps1" -Destination $diagDir
           Copy-Item "scripts/diagnostics-common.ps1","scripts/monitor-diagnostics.ps1" -Destination $diagDir
-          Copy-Item "scripts/Start-Diagnostics.ps1","scripts/Stop-Diagnostics.ps1" -Destination $packageDir
+          Copy-Item "scripts/Start-Diagnostics.ps1","scripts/Stop-Diagnostics.ps1","scripts/Start-Diagnostics.cmd","scripts/Stop-Diagnostics.cmd" -Destination $packageDir
           
           # App-local MSVC runtime, not a redistributable installer.
           if (-not $env:VCToolsRedistDir) { throw "VCToolsRedistDir is missing" }
@@ -235,7 +235,7 @@ jobs:
             $entries = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
             if (@($entries | Where-Object { $_ -notlike "KRatsSearch/*" }).Count -ne 0) { throw "Unexpected ZIP root" }
             if ($entries -notcontains "KRatsSearch/KRSearch.exe") { throw "Executable not at archive root" }
-            foreach ($script in @("Start-Diagnostics.ps1","Stop-Diagnostics.ps1","diagnostics/diagnostics-common.ps1","diagnostics/monitor-diagnostics.ps1")) {
+            foreach ($script in @("Start-Diagnostics.ps1","Stop-Diagnostics.ps1","Start-Diagnostics.cmd","Stop-Diagnostics.cmd","diagnostics/diagnostics-common.ps1","diagnostics/monitor-diagnostics.ps1")) {
               if ($entries -notcontains ("KRatsSearch/" + $script)) { throw "Missing diagnostics script: $script" }
             }
           } finally {
