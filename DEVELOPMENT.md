@@ -1,6 +1,6 @@
 # KRats Search — актуальное состояние разработки
 
-Контрольная точка: 11 декабря 2026 г., исходники v21.4 подготовлены, Windows CI не запущен; последняя подтверждённая сборка v21.3, её натурный тест завершён с повторной деградацией сети. Этот файл — краткий вход в документацию, не журнал разработки. Главный источник — GitHub; старые чаты и архив не являются действующим ТЗ.
+Контрольная точка: 11 декабря 2026 г., исходники v21.4 подготовлены, первый Windows CI упал на PS1, исправление внесено; последняя подтверждённая сборка v21.3, её натурный тест завершён с повторной деградацией сети. Этот файл — краткий вход в документацию, не журнал разработки. Главный источник — GitHub; старые чаты и архив не являются действующим ТЗ.
 
 ## Репозитории и версии
 | | Актуальные сведения |
@@ -13,12 +13,14 @@
 | Gitlink src/librats (рабочая v21.4, не проверена CI) | 5fbc84769cc9bc183e46547190645bacee01a0a3 |
 | HEAD librats (LOG-001, проверка открыта) | 5fbc84769cc9bc183e46547190645bacee01a0a3 |
 | Номер | v21.4, внешняя строка 21.4 в исходниках; бинарник ещё не подтверждён |
-| Ревизия исходников v21.4 (до документационного коммита) | db74e59c5fe178ec8607bf5e567945906a5c2dca |
+| Ревизия исходников v21.4 (исправление CI) | 49383d46622dd0ee8d4c252637f6d7c5d22e721d |
 | Windows пакет | KRatsSearch.zip → KRatsSearch/KRSearch.exe и krsearchd.exe |
 HEAD проверять при начале работы; документационные коммиты не означают новую программную сборку. Не подменять SHA испытанного бинарника текущим HEAD. Не продвигать другие ветки без разрешения.
 
 ## Состояние сборок и проверок
-v21.4: внесены изменения по всему согласованному составу, тесты C++/Qt и PowerShell helpers добавлены, версия/smoke 21.4. Изолированная C++17-проверка точного blob 45426d6f1835983609c5e4ba08105a1fd9469008 (SwarmCycleCounts) прошла: unknown/zero, независимые порядки результатов, сохранение максимума в цикле и новый цикл. Это не CTest. Qt и PowerShell в рабочем окружении отсутствуют, git clone недоступен (DNS), GitHub connector не предоставляет workflow_dispatch; Windows Actions новой ревизии не запущен, ZIP не получен, GUI/PS5.1 functional/Ubuntu/натурная приёмка открыты. Запустить свежий [workflow](https://github.com/Avukatum/rats-search/actions/workflows/build.yml) ветки bep33-v16-dev, build_linux=false. Не rerun v21.3. [Текущее задание](docs/CURRENT_TASK.md), [проверки](docs/TESTING.md).
+Первый Windows CI v21.4: [48775134703](https://github.com/Avukatum/rats-search/actions/runs/48775134703), SHA 517530c998a20cc883df8c0624b89634ed6c6b01 — failure на parser PowerShell: незакрытая regex pid_file и дублированный хвост Stop-Diagnostics.ps1. Исправление 49383d46622dd0ee8d4c252637f6d7c5d22e721d восстанавливает regex, удаляет дубликат; статически проверено отсутствие повторного экспорта. Компиляция, CTest, helper tests и ZIP в этом run не выполнялись. Повторный CI новой ревизии требуется; не rerun старого SHA. Версия и gitlink без изменений.
+
+v21.4: внесены изменения по всему согласованному составу, тесты C++/Qt и PowerShell helpers добавлены, версия/smoke 21.4. Изолированная C++17-проверка точного blob 45426d6f1835983609c5e4ba08105a1fd9469008 (SwarmCycleCounts) прошла: unknown/zero, независимые порядки результатов, сохранение максимума в цикле и новый цикл. Это не CTest. Qt и PowerShell в рабочем окружении отсутствуют, git clone недоступен (DNS), GitHub connector не предоставляет workflow_dispatch; первый Windows Actions упал на PS1, исправление ожидает нового CI; ZIP не получен, GUI/PS5.1 functional/Ubuntu/натурная приёмка открыты. Запустить свежий [workflow](https://github.com/Avukatum/rats-search/actions/workflows/build.yml) ветки bep33-v16-dev, build_linux=false. Не rerun v21.3. [Текущее задание](docs/CURRENT_TASK.md), [проверки](docs/TESTING.md).
 
 v21.3: изменено только окно индикатора скорости (60 с вместо 10 с, прогрев 10 с, UI 1 с, до заполнения расчёт по фактическому времени), номер версии и связанные tooltip/переводы/тесты/smoke. Изолированная локальная C++17-проверка точного blob f32e96d69b8cc7aaa84270974699159c3f6bae6c (QtGlobal заменён только псевдонимом qint64) прошла: прогрев, неполное окно и округление, границы 60 с, исключения, пустое окно, stop/start. Это не Qt/CTest и не проверка GUI. [Windows CI 48567296728](https://github.com/Avukatum/rats-search/actions/runs/48567296728), SHA aee1a7817e5aa491012d6907949ac23d96172227, success: configure/build/CTest, PowerShell syntax, version smoke, package/upload; Linux/release skipped. KRatsSearch.zip: 82209038 bytes, Actions artifact digest SHA256 6fc83309a8c5a5ccc597e8457066bd7072350be4c3adf49410f4d985e2cb1d2e. [CURRENT_TASK](docs/CURRENT_TASK.md).
 
