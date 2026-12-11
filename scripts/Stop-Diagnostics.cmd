@@ -1,6 +1,6 @@
 @echo off
 setlocal
-"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0Stop-Diagnostics.ps1" %*
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0Stop-Diagnostics.ps1" -NoPause %*
 set "rc=%ERRORLEVEL%"
 echo.
 if not "%rc%"=="0" echo Diagnostics failed. Read the message above.

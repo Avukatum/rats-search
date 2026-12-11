@@ -2,21 +2,28 @@
 [CmdletBinding()]
 param(
     [string]$DataDirectory,
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot 'diagnostic-results'),
+    [string]$OutputDirectory,
     [switch]$Standard,
     [ValidateRange(15,3600)][int]$IntervalSeconds = 60,
-    [string]$ExternalTarget = '1.1.1.1'
+    [string]$ExternalTarget = '1.1.1.1',
+    [switch]$NoPause
 )
 $ErrorActionPreference = 'Stop'
-$helper = Join-Path $PSScriptRoot 'diagnostics\diagnostics-common.ps1'
-if (-not (Test-Path -LiteralPath $helper)) { $helper = Join-Path $PSScriptRoot 'diagnostics-common.ps1' }
+# Resolve the script directory only after parameter binding (-File / Explorer).
+$scriptDirectory = $PSScriptRoot
+if (-not $scriptDirectory) { $scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path }
+try {
+    if (-not $scriptDirectory) { throw 'Cannot determine diagnostics script directory.' }
+    if (-not $OutputDirectory) { $OutputDirectory = Join-Path $scriptDirectory 'diagnostic-results' }
+$helper = Join-Path $scriptDirectory 'diagnostics\diagnostics-common.ps1'
+if (-not (Test-Path -LiteralPath $helper)) { $helper = Join-Path $scriptDirectory 'diagnostics-common.ps1' }
 . $helper
 $explicitData = [bool]$DataDirectory
 $DataDirectory = Resolve-KRDataDirectory $DataDirectory
 $operationLock = Enter-KRDiagnosticsLock $DataDirectory
 try {
-$exe = Join-Path $PSScriptRoot 'KRSearch.exe'
-$daemon = Join-Path $PSScriptRoot 'krsearchd.exe'
+$exe = Join-Path $scriptDirectory 'KRSearch.exe'
+$daemon = Join-Path $scriptDirectory 'krsearchd.exe'
 $worker = Join-Path (Split-Path -Parent $helper) 'monitor-diagnostics.ps1'
 foreach ($path in @($exe,$daemon,$worker,$helper)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required package file not found: $path" }
@@ -24,7 +31,7 @@ foreach ($path in @($exe,$daemon,$worker,$helper)) {
 if ($ExternalTarget -and $ExternalTarget -notmatch '^[A-Za-z0-9.:-]+$') { throw 'Invalid external probe target.' }
 $statePath = Join-Path $DataDirectory 'krats-diagnostics-session.json'
 $detailPath = Join-Path $DataDirectory 'krats-detailed-logging.flag'
-if (-not [IO.Path]::IsPathRooted($OutputDirectory)) { $OutputDirectory = Join-Path $PSScriptRoot $OutputDirectory }
+if (-not [IO.Path]::IsPathRooted($OutputDirectory)) { $OutputDirectory = Join-Path $scriptDirectory $OutputDirectory }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 if ((Test-Path -LiteralPath $statePath) -or (Test-Path -LiteralPath $detailPath)) {
     Write-Host 'Recovering interrupted diagnostics session...'
@@ -59,7 +66,7 @@ try {
     $argsText = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $worker + '" -SessionDirectory "' + $folder + '" -DataDirectory "' + $DataDirectory + '" -DaemonExe "' + $daemon + '" -IntervalSeconds ' + $IntervalSeconds
     if ($ExternalTarget) { $argsText += ' -ExternalTarget "' + $ExternalTarget + '"' }
     Write-Host 'Starting diagnostic monitor...'
-    $workerProcess = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $argsText -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $folder 'monitor.stdout.txt') -RedirectStandardError (Join-Path $folder 'monitor.stderr.txt') -PassThru
+    $workerProcess = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $argsText -WorkingDirectory $scriptDirectory -WindowStyle Hidden -RedirectStandardOutput (Join-Path $folder 'monitor.stdout.txt') -RedirectStandardError (Join-Path $folder 'monitor.stderr.txt') -PassThru
     $session.monitor = Get-KRIdentity $workerProcess
     Save-KRSession $statePath $session
     $startedFile = Join-Path $folder 'monitor.started'
@@ -78,7 +85,7 @@ try {
     $conflicts = @(Get-Process -Name KRSearch,RatsSearch,krsearchd,searchd -ErrorAction SilentlyContinue)
     if ($conflicts.Count) { throw 'An application/daemon appeared during startup; refusing to launch another.' }
     # The app remembers explicit --data-dir. Omit it for normal saved/default dataDir.
-    $launch = @{ FilePath=$exe; WorkingDirectory=$PSScriptRoot; PassThru=$true }
+    $launch = @{ FilePath=$exe; WorkingDirectory=$scriptDirectory; PassThru=$true }
     if ($explicitData) { $launch.ArgumentList = '--data-dir "' + $DataDirectory + '"' }
     Write-Host 'Launching KRats Search...'
     $appProcess = Start-Process @launch
@@ -111,3 +118,13 @@ Write-Host "Diagnostics started: $folder"
 Write-Host "Application launched (PID $($session.app.pid)); detailed logging: $(-not $Standard)."
 Write-Host 'Close KRats Search normally, then run Stop-Diagnostics.ps1.'
 } finally { $operationLock.Dispose() }
+} catch {
+    Write-Host ("Diagnostics failed: " + $_.Exception.Message) -ForegroundColor Red
+    throw
+} finally {
+    # Right-click Run with PowerShell closes its console when the script ends.
+    # Keep the result visible; CMD launchers and automation supply -NoPause.
+    if (-not $NoPause) {
+        try { $null = Read-Host 'Press Enter to close this diagnostics operation' } catch { }
+    }
+}

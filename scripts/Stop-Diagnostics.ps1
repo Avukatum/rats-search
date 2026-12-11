@@ -3,11 +3,17 @@
 param(
     [string]$DataDirectory,
     [switch]$IncludeDetails,
-    [switch]$RecoverOnly
+    [switch]$RecoverOnly,
+    [switch]$NoPause
 )
 $ErrorActionPreference = 'Stop'
-$helper = Join-Path $PSScriptRoot 'diagnostics\diagnostics-common.ps1'
-if (-not (Test-Path -LiteralPath $helper)) { $helper = Join-Path $PSScriptRoot 'diagnostics-common.ps1' }
+# Resolve the script directory only after parameter binding (-File / Explorer).
+$scriptDirectory = $PSScriptRoot
+if (-not $scriptDirectory) { $scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path }
+try {
+    if (-not $scriptDirectory) { throw 'Cannot determine diagnostics script directory.' }
+$helper = Join-Path $scriptDirectory 'diagnostics\diagnostics-common.ps1'
+if (-not (Test-Path -LiteralPath $helper)) { $helper = Join-Path $scriptDirectory 'diagnostics-common.ps1' }
 . $helper
 $DataDirectory = Resolve-KRDataDirectory $DataDirectory
 $operationLock = Enter-KRDiagnosticsLock $DataDirectory
@@ -16,7 +22,7 @@ $statePath = Join-Path $DataDirectory 'krats-diagnostics-session.json'
 $detailPath = Join-Path $DataDirectory 'krats-detailed-logging.flag'
 if ($RecoverOnly -or -not (Test-Path -LiteralPath $statePath -PathType Leaf)) {
     if ((Test-Path -LiteralPath $statePath) -or (Test-Path -LiteralPath $detailPath)) {
-        Save-KRInterruptedSession $DataDirectory (Join-Path $PSScriptRoot 'diagnostic-results')
+        Save-KRInterruptedSession $DataDirectory (Join-Path $scriptDirectory 'diagnostic-results')
     } else { Write-Host 'No diagnostics session is active.' }
     return
 }
@@ -212,3 +218,13 @@ if ($possibleStartGap -or $appRunning -or $total -eq 0) { Write-Warning 'Export 
 Write-Host "Created: $zip"
 Write-Host 'Review before sharing: selected log lines can still contain private identifiers.'
 } finally { $operationLock.Dispose() }
+} catch {
+    Write-Host ("Diagnostics failed: " + $_.Exception.Message) -ForegroundColor Red
+    throw
+} finally {
+    # Right-click Run with PowerShell closes its console when the script ends.
+    # Keep the result visible; CMD launchers and automation supply -NoPause.
+    if (-not $NoPause) {
+        try { $null = Read-Host 'Press Enter to close this diagnostics operation' } catch { }
+    }
+}

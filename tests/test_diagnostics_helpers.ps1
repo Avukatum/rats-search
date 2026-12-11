@@ -70,6 +70,34 @@ try {
     } finally { $lock.Dispose() }
     $lock = Enter-KRDiagnosticsLock $data
     $lock.Dispose()
+    # Invoke the real entry scripts in a fresh Windows PowerShell process,
+    # from a different working directory, with omitted OutputDirectory.
+    # No app binaries are copied, so Start must fail cleanly at package preflight.
+    $package = Join-Path $root 'package with spaces'
+    [IO.Directory]::CreateDirectory($package) | Out-Null
+    $scripts = Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts'
+    foreach ($name in @('Start-Diagnostics.ps1','Stop-Diagnostics.ps1','diagnostics-common.ps1')) {
+        Copy-Item -LiteralPath (Join-Path $scripts $name) -Destination $package
+    }
+    $psExe = Join-Path $PSHOME 'powershell.exe'
+    $startScript = Join-Path $package 'Start-Diagnostics.ps1'
+    $stopScript = Join-Path $package 'Stop-Diagnostics.ps1'
+    $savedPreference = $ErrorActionPreference
+    Push-Location $data
+    try {
+        $ErrorActionPreference = 'Continue'
+        $output = & $psExe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $startScript -DataDirectory $data -NoPause 2>&1 | Out-String
+        $code = $LASTEXITCODE
+        if ($code -eq 0 -or $output -notmatch 'Required package file not found:' -or $output -notmatch 'KRSearch\.exe' -or $output -match 'ParameterArgumentValidationErrorEmptyStringNotAllowed') { throw "Start -File preflight failed: $output" }
+        $command = "& '" + $startScript.Replace("'","''") + "' -DataDirectory '" + $data.Replace("'","''") + "' -NoPause"
+        $output = & $psExe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command $command 2>&1 | Out-String
+        $code = $LASTEXITCODE
+        if ($code -eq 0 -or $output -notmatch 'Required package file not found:' -or $output -notmatch 'KRSearch\.exe' -or $output -match 'ParameterArgumentValidationErrorEmptyStringNotAllowed') { throw "Start -Command preflight failed: $output" }
+        $output = & $psExe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $stopScript -DataDirectory $data -NoPause 2>&1 | Out-String
+        $code = $LASTEXITCODE
+        if ($code -ne 0 -or $output -notmatch 'No diagnostics session is active') { throw "Stop -File preflight failed: $output" }
+    } finally { $ErrorActionPreference = $savedPreference; Pop-Location }
+
     Write-Host 'Diagnostic helper regression tests passed.'
 } finally {
     # Only the unique synthetic test directory, not real diagnostics.
