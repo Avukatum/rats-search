@@ -1,6 +1,6 @@
 # Сетевая политика приложения
 
-Контрольная точка исходников v21.3: b3c450e / 301d6bf; последняя подтверждённая Windows-сборка 8e51671 / 301d6bf. Реализация протоколов — [librats](https://github.com/Avukatum/librats/blob/b0130d8c5b773fca573c8f99fa8c9f8c9d3f8503/docs/KRATS_NETWORK.md); здесь политика приложения. Не менять согласованные алгоритмы без утверждения.
+Контрольная точка исходников v21.3: b3c450e / 301d6bf; последняя подтверждённая Windows-сборка aee1a78 / 301d6bf. Реализация протоколов — [librats](https://github.com/Avukatum/librats/blob/b0130d8c5b773fca573c8f99fa8c9f8c9d3f8503/docs/KRATS_NETWORK.md); здесь политика приложения. Не менять согласованные алгоритмы без утверждения.
 
 ## Источники и параметры
 Три независимых источника: announce_peer (пассивный, default ON), входящий get_peers (пассивный, OFF), BEP51 sample_infohashes (активный, OFF). Главный indexer ON управляет ими, не BEP33 (ON). DHT-only не требует Rats overlay. Настройки: [ConfigStore](../src/app/config_store.cpp), [crawler_limits.h](../src/common/crawler_limits.h).
