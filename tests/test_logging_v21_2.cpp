@@ -1,5 +1,7 @@
 #include "librats/util/logger.h"
 #include <QFile>
+#include <QDir>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 
@@ -46,6 +48,42 @@ private slots:
         QVERIFY(current.open(QIODevice::ReadOnly));
         QVERIFY(current.readAll().contains("after rotation"));
         logger.set_buffered_file_logging(false);
+    }
+    void rotationFailureAndRecovery() {
+        auto& logger = librats::Logger::getInstance();
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("rotation.log");
+        logger.set_console_logging_enabled(false);
+        logger.set_log_rotation_size(1);
+        logger.set_log_retention_count(2);
+        logger.set_log_file_path(path.toStdString());
+        QVERIFY(QDir().mkdir(path + ".1"));
+        logger.set_file_logging_enabled(true);
+        logger.set_buffered_file_logging(true);
+        LOG_INFO("test", "before-block");
+        LOG_INFO("test", "during-block");
+        logger.flush();
+        QFile current(path);
+        QVERIFY(current.open(QIODevice::ReadOnly));
+        const auto blocked = current.readAll();
+        current.close();
+        QVERIFY(blocked.contains("before-block"));
+        QVERIFY(blocked.contains("during-block"));
+        QVERIFY(blocked.contains("Log rotation deferred"));
+        QVERIFY(QFileInfo(path + ".1").isDir());
+        QVERIFY(QDir().rmdir(path + ".1"));
+        QTest::qSleep(5100);
+        LOG_INFO("test", "after-recovery");
+        logger.set_file_logging_enabled(false);
+        logger.set_buffered_file_logging(false);
+        QFile archived(path + ".1");
+        QVERIFY(archived.open(QIODevice::ReadOnly));
+        QVERIFY(archived.readAll().contains("during-block"));
+        QVERIFY(current.open(QIODevice::ReadOnly));
+        const auto recovered = current.readAll();
+        QVERIFY(recovered.contains("Log rotation recovered"));
+        QVERIFY(recovered.contains("after-recovery"));
     }
 };
 QTEST_APPLESS_MAIN(TestLogging)
