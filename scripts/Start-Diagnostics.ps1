@@ -42,6 +42,11 @@ $session = [ordered]@{ id=$id; folder=$folder; from=$start.ToString('o'); detail
     dataDirectory=$DataDirectory; appExe=$exe; daemonExe=$daemon; workerScript=$worker; monitor=$null; app=$null; launchError=$null }
 $workerProcess = $null; $appProcess = $null; $stateOwned = $false
 try {
+    # Probe the data directory without touching existing user files.
+    $probe = Join-Path $DataDirectory ('krats-write-probe-' + $id + '.tmp')
+    Write-KRNewFile $probe $id
+    Remove-Item -LiteralPath $probe
+    Write-KRNewFile (Join-Path $folder 'session.owner') $id
     Write-KRNewFile (Join-Path $folder 'start.txt') ($start.ToString('o'))
     Save-KRSnapshot $DataDirectory $folder 'before'
     Write-KRNewFile $statePath ($session | ConvertTo-Json -Depth 6)

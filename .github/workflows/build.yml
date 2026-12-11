@@ -48,6 +48,10 @@ jobs:
             if ($errors.Count -gt 0) { throw ("PowerShell parse error in " + $script + ": " + ($errors -join "; ")) }
           }
 
+      - name: Test diagnostic archive and process-identity helpers
+        shell: powershell
+        run: .\tests\test_diagnostics_helpers.ps1
+
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@v1
         with:
@@ -288,7 +292,7 @@ jobs:
               Write-Host "Portable exit code: $exitCode"
               if ($null -eq $exitCode) { throw "Portable executable exit code is unavailable" }
               if ($exitCode -ne 0) { throw "Portable executable exited with code $exitCode" }
-              if ($versionOutput -notmatch 'Rats Search\s+21\.3(?:\s|$)') { throw "Portable executable did not print v21.3" }
+              if ($versionOutput -notmatch 'Rats Search\s+21\.4(?:\s|$)') { throw "Portable executable did not print v21.4" }
             } finally {
               $proc.Dispose()
             }

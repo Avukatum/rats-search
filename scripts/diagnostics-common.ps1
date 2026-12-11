@@ -84,6 +84,12 @@ function Save-KRSession([string]$Path,$Session) {
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp }
     }
 }
+function Test-KRDaemonConfig([string]$CommandLine,[string]$DataDirectory) {
+    if (-not $CommandLine) { return $false }
+    $config = (Join-Path $DataDirectory 'sphinx.conf').Replace('/','\')
+    $cmd = $CommandLine.Replace('/','\')
+    $cmd -match ('(?i)(?:^|\s)--config\s+(?:"' + [regex]::Escape($config) + '"|' + [regex]::Escape($config) + '(?=\s|$))')
+}
 function Get-KRDaemonIdentity([string]$DataDirectory,[string]$DaemonExe,$AppIdentity) {
     $app = Get-KROwnedProcess $AppIdentity
     if (-not $app) { return }
@@ -98,8 +104,7 @@ function Get-KRDaemonIdentity([string]$DataDirectory,[string]$DaemonExe,$AppIden
             $id = Get-KRIdentity $p
             if ($id.exe -ne $DaemonExe -or [long]$id.startTicks -lt [long]$AppIdentity.startTicks) { return }
             $info = Get-CimInstance Win32_Process -Filter "ProcessId=$daemonPid" -ErrorAction Stop
-            $config = Join-Path $DataDirectory 'sphinx.conf'
-            if ($info.CommandLine -notmatch ('(?i)(?:^|\s)--config\s+(?:"' + [regex]::Escape($config) + '"|' + [regex]::Escape($config) + '(?=\s|$))')) { return }
+            if (-not (Test-KRDaemonConfig $info.CommandLine $DataDirectory)) { return }
             $id
         } finally { $p.Dispose() }
     } finally { $app.Dispose() }
