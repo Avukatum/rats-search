@@ -2,18 +2,33 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$SessionDirectory,
+    [Parameter(Mandatory=$true)][string]$DataDirectory,
+    [Parameter(Mandatory=$true)][string]$DaemonExe,
     [ValidateRange(15,3600)][int]$IntervalSeconds = 60,
     [string]$ExternalTarget
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'diagnostics-common.ps1')
+$appMarker = Join-Path $SessionDirectory 'app.identity.json'
+$daemonMarker = Join-Path $SessionDirectory 'daemon.identity.json'
+function Save-KRDaemonObservation {
+    if ((Test-Path -LiteralPath $daemonMarker) -or -not (Test-Path -LiteralPath $appMarker)) { return }
+    try {
+        $appId = Get-Content -LiteralPath $appMarker -Raw -Encoding UTF8 | ConvertFrom-Json
+        $id = Get-KRDaemonIdentity $DataDirectory $DaemonExe $appId
+        if ($id) { Write-KRNewFile $daemonMarker ($id | ConvertTo-Json) }
+    } catch { Write-Warning "Daemon identity not available: $_" }
+}
 $stop = Join-Path $SessionDirectory 'end.txt'
 $done = Join-Path $SessionDirectory 'monitor.done'
 $processCsv = Join-Path $SessionDirectory 'process.csv'
 $networkCsv = Join-Path $SessionDirectory 'network.csv'
 $ping = New-Object System.Net.NetworkInformation.Ping
 try {
-    [DateTimeOffset]::Now.ToString('o') | Set-Content -LiteralPath (Join-Path $SessionDirectory 'monitor.started') -Encoding ASCII
+    $self = Get-Process -Id $PID
+    try { Write-KRNewFile (Join-Path $SessionDirectory 'monitor.started') ((Get-KRIdentity $self) | ConvertTo-Json) } finally { $self.Dispose() }
     while (-not (Test-Path -LiteralPath $stop)) {
+        Save-KRDaemonObservation
         $now = [DateTimeOffset]::Now.ToString('o')
         $rows = foreach ($proc in @(Get-Process -Name KRSearch,RatsSearch,krsearchd,searchd -ErrorAction SilentlyContinue)) {
             try {
@@ -52,7 +67,7 @@ try {
             [pscustomobject]@{ timestamp=[DateTimeOffset]::Now.ToString('o'); target=$label; status=$status; latencyMs=$ms } |
                 Export-Csv -LiteralPath $networkCsv -NoTypeInformation -Encoding UTF8 -Append
         }
-        for ($i=0; $i -lt $IntervalSeconds -and -not (Test-Path -LiteralPath $stop); $i++) { Start-Sleep -Seconds 1 }
+        for ($i=0; $i -lt $IntervalSeconds -and -not (Test-Path -LiteralPath $stop); $i++) { Save-KRDaemonObservation; Start-Sleep -Seconds 1 }
     }
     'ok' | Set-Content -LiteralPath $done -Encoding ASCII
 } catch {

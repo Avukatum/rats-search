@@ -40,3 +40,96 @@ function Save-KRSnapshot([string]$DataDirectory, [string]$Folder, [string]$Phase
         } catch { Write-Warning "Database inventory incomplete: $_" }
     }
 }
+
+# Reject reparse points, including ancestors: do not archive/delete through links.
+function Assert-KRPlainPath([string]$Path) {
+    $p = [IO.Path]::GetFullPath($Path)
+    while ($p) {
+        if (Test-Path -LiteralPath $p) {
+            $item = Get-Item -LiteralPath $p -Force
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Reparse point is not supported: $p" }
+        }
+        $parent = Split-Path -Parent $p
+        if (-not $parent -or $parent -eq $p) { break }
+        $p = $parent
+    }
+}
+function Get-KRIdentity($Process) {
+    $Process.Refresh()
+    if ($Process.HasExited -or -not $Process.Path) { throw "Cannot identify process $($Process.Id)" }
+    [pscustomobject]@{ pid=$Process.Id; startTicks=$Process.StartTime.ToUniversalTime().Ticks.ToString(); exe=$Process.Path }
+}
+function Get-KROwnedProcess($Identity) {
+    if (-not $Identity) { return }
+    $p = Get-Process -Id ([int]$Identity.pid) -ErrorAction SilentlyContinue
+    if (-not $p) { return }
+    try {
+        # Hold a process handle while inspecting/acting, not just a numeric PID.
+        $null = $p.Handle
+        $actual = Get-KRIdentity $p
+        if ($actual.startTicks -ne [string]$Identity.startTicks -or $actual.exe -ne $Identity.exe) {
+            $p.Dispose()
+            return
+        }
+        $p
+    } catch { $p.Dispose(); throw }
+}
+function Test-KRIdentity($A,$B) {
+    $A -and $B -and $A.pid -eq $B.pid -and [string]$A.startTicks -eq [string]$B.startTicks -and $A.exe -eq $B.exe
+}
+function Save-KRSession([string]$Path,$Session) {
+    $tmp = $Path + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+    Write-KRNewFile $tmp ($Session | ConvertTo-Json -Depth 6)
+    try { [IO.File]::Replace($tmp,$Path,$null) } finally {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp }
+    }
+}
+function Get-KRDaemonIdentity([string]$DataDirectory,[string]$DaemonExe,$AppIdentity) {
+    $app = Get-KROwnedProcess $AppIdentity
+    if (-not $app) { return }
+    try {
+        $pidFile = Join-Path $DataDirectory 'searchd.pid'
+        if (-not (Test-Path -LiteralPath $pidFile -PathType Leaf)) { return }
+        $daemonPid = 0
+        if (-not [int]::TryParse(([IO.File]::ReadAllText($pidFile)).Trim(),[ref]$daemonPid) -or $daemonPid -le 0) { return }
+        $p = Get-Process -Id $daemonPid -ErrorAction SilentlyContinue
+        if (-not $p) { return }
+        try {
+            $id = Get-KRIdentity $p
+            if ($id.exe -ne $DaemonExe -or [long]$id.startTicks -lt [long]$AppIdentity.startTicks) { return }
+            $info = Get-CimInstance Win32_Process -Filter "ProcessId=$daemonPid" -ErrorAction Stop
+            $config = Join-Path $DataDirectory 'sphinx.conf'
+            if ($info.CommandLine -notmatch ('(?i)(?:^|\s)--config\s+(?:"' + [regex]::Escape($config) + '"|' + [regex]::Escape($config) + '(?=\s|$))')) { return }
+            $id
+        } finally { $p.Dispose() }
+    } finally { $app.Dispose() }
+}
+function Get-KRStreamHash($Stream) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { [BitConverter]::ToString($sha.ComputeHash($Stream)).Replace('-','') } finally { $sha.Dispose() }
+}
+function Confirm-KRArchive([string]$Zip,[object[]]$Files) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($Zip)
+    $verified = @{}
+    try {
+        foreach ($file in $Files) {
+            Assert-KRPlainPath $file.FullName
+            $entries = @($archive.Entries | Where-Object { $_.FullName -ceq $file.Name })
+            if ($entries.Count -ne 1 -or $entries[0].Length -ne $file.Length) { throw "ZIP entry missing or length mismatch: $($file.Name)" }
+            $stream = $entries[0].Open()
+            try { $hash = Get-KRStreamHash $stream } finally { $stream.Dispose() }
+            if ($hash -ne (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash) { throw "ZIP hash mismatch: $($file.Name)" }
+            $verified[$file.Name] = $hash
+        }
+        if ($archive.Entries.Count -ne $Files.Count) { throw 'Unexpected ZIP entry count.' }
+    } finally { $archive.Dispose() }
+    $verified
+}
+function Remove-KRVerifiedCopy([string]$Path,[string]$Hash) {
+    try {
+        Assert-KRPlainPath $Path
+        if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $Hash) { throw 'File changed after archive verification.' }
+        Remove-Item -LiteralPath $Path -ErrorAction Stop
+    } catch { Write-Warning "Retained $Path : $_" }
+}

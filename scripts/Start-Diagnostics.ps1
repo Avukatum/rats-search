@@ -1,8 +1,8 @@
-# Windows PowerShell 5.1. Run in the KRatsSearch package root.
+# Windows PowerShell 5.1. Run from any working directory.
 [CmdletBinding()]
 param(
     [string]$DataDirectory,
-    [string]$OutputDirectory = [Environment]::GetFolderPath('Desktop'),
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot 'diagnostic-results'),
     [switch]$Standard,
     [ValidateRange(15,3600)][int]$IntervalSeconds = 60,
     [string]$ExternalTarget = '1.1.1.1'
@@ -11,49 +11,91 @@ $ErrorActionPreference = 'Stop'
 $helper = Join-Path $PSScriptRoot 'diagnostics\diagnostics-common.ps1'
 if (-not (Test-Path -LiteralPath $helper)) { $helper = Join-Path $PSScriptRoot 'diagnostics-common.ps1' }
 . $helper
+$explicitData = [bool]$DataDirectory
 $DataDirectory = Resolve-KRDataDirectory $DataDirectory
+$exe = Join-Path $PSScriptRoot 'KRSearch.exe'
+$daemon = Join-Path $PSScriptRoot 'krsearchd.exe'
+$worker = Join-Path (Split-Path -Parent $helper) 'monitor-diagnostics.ps1'
+foreach ($path in @($exe,$daemon,$worker,$helper)) {
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required package file not found: $path" }
+}
+if ($ExternalTarget -and $ExternalTarget -notmatch '^[A-Za-z0-9.:-]+$') { throw 'Invalid external probe target.' }
 $statePath = Join-Path $DataDirectory 'krats-diagnostics-session.json'
 $detailPath = Join-Path $DataDirectory 'krats-detailed-logging.flag'
 if ((Test-Path -LiteralPath $statePath) -or (Test-Path -LiteralPath $detailPath)) {
     throw 'A diagnostics session or detail flag already exists. Stop the previous session first; do not overwrite it.'
 }
+# Conservative preflight: refuse any existing KRats/Rats or Manticore process.
+# Never terminate a different installation to make this session start.
+$conflicts = @(Get-Process -Name KRSearch,RatsSearch,krsearchd,searchd -ErrorAction SilentlyContinue)
+if ($conflicts.Count) { throw "Existing application/daemon process (PID $($conflicts.Id -join ', ')). Close it normally first." }
+if (-not [IO.Path]::IsPathRooted($OutputDirectory)) { $OutputDirectory = Join-Path $PSScriptRoot $OutputDirectory }
+$OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
+Assert-KRPlainPath $OutputDirectory
+[IO.Directory]::CreateDirectory($OutputDirectory) | Out-Null
 $id = [guid]::NewGuid().ToString('N')
-$folder = Join-Path $OutputDirectory ("KRats-v21.2-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $id.Substring(0,8))
+$folder = Join-Path $OutputDirectory ("KRats-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $id.Substring(0,8))
 New-Item -ItemType Directory -Path $folder | Out-Null
 $folder = (Resolve-Path -LiteralPath $folder).Path
 $start = [DateTimeOffset]::Now
-$session = [ordered]@{ id=$id; folder=$folder; from=$start.ToString('o'); detailed=(-not $Standard); intervalSeconds=$IntervalSeconds; externalProbe=([bool]$ExternalTarget) }
-$stateOwned = $false
-$detailOwned = $false
+$session = [ordered]@{ id=$id; folder=$folder; from=$start.ToString('o'); detailed=(-not $Standard); intervalSeconds=$IntervalSeconds; externalProbe=([bool]$ExternalTarget);
+    dataDirectory=$DataDirectory; appExe=$exe; daemonExe=$daemon; workerScript=$worker; monitor=$null; app=$null; launchError=$null }
+$workerProcess = $null; $appProcess = $null; $stateOwned = $false
 try {
-    Write-KRNewFile $statePath ($session | ConvertTo-Json -Depth 3)
-    $stateOwned = $true
     Write-KRNewFile (Join-Path $folder 'start.txt') ($start.ToString('o'))
     Save-KRSnapshot $DataDirectory $folder 'before'
-    $worker = Join-Path (Split-Path -Parent $helper) 'monitor-diagnostics.ps1'
-    if (-not (Test-Path -LiteralPath $worker)) { throw 'Monitor script not found.' }
-    if (-not $Standard) {
-        Write-KRNewFile $detailPath $id
-        $detailOwned = $true
-    }
-    # ExternalTarget must be a hostname or numeric address, not command text.
-    if ($ExternalTarget -and $ExternalTarget -notmatch '^[A-Za-z0-9.:-]+$') { throw 'Invalid external probe target.' }
-    $argsText = '-NoProfile -File "' + $worker + '" -SessionDirectory "' + $folder + '" -IntervalSeconds ' + $IntervalSeconds
+    Write-KRNewFile $statePath ($session | ConvertTo-Json -Depth 6)
+    $stateOwned = $true
+    if (-not $Standard) { Write-KRNewFile $detailPath $id }
+    $argsText = '-NoProfile -File "' + $worker + '" -SessionDirectory "' + $folder + '" -DataDirectory "' + $DataDirectory + '" -DaemonExe "' + $daemon + '" -IntervalSeconds ' + $IntervalSeconds
     if ($ExternalTarget) { $argsText += ' -ExternalTarget "' + $ExternalTarget + '"' }
-    $workerProcess = Start-Process -FilePath 'powershell.exe' -ArgumentList $argsText -WindowStyle Hidden -PassThru -ErrorAction Stop
-    try {
-        $startedFile = Join-Path $folder 'monitor.started'
-        for ($i=0; $i -lt 10 -and -not (Test-Path -LiteralPath $startedFile) -and -not $workerProcess.HasExited; $i++) {
-            Start-Sleep -Milliseconds 500
+    $workerProcess = Start-Process -FilePath 'powershell.exe' -ArgumentList $argsText -WindowStyle Hidden -PassThru
+    $session.monitor = Get-KRIdentity $workerProcess
+    Save-KRSession $statePath $session
+    $startedFile = Join-Path $folder 'monitor.started'
+    $ready = $false
+    for ($i=0; $i -lt 40 -and -not $workerProcess.HasExited; $i++) {
+        if (Test-Path -LiteralPath $startedFile -PathType Leaf) {
+            try {
+                $marker = Get-Content -LiteralPath $startedFile -Raw -Encoding UTF8 | ConvertFrom-Json
+                $ready = Test-KRIdentity $marker $session.monitor
+            } catch { }
+            if ($ready) { break }
         }
-        if ($workerProcess.HasExited) { throw 'Monitor process exited before starting; inspect script execution policy and session files.' }
-        if (-not (Test-Path -LiteralPath $startedFile)) { Write-Warning 'Monitor start not confirmed; inspect the session folder.' }
-    } finally { $workerProcess.Dispose() }
+        Start-Sleep -Milliseconds 250
+    }
+    if (-not $ready -or $workerProcess.HasExited) { throw 'Monitor readiness not confirmed; application not launched.' }
+    $conflicts = @(Get-Process -Name KRSearch,RatsSearch,krsearchd,searchd -ErrorAction SilentlyContinue)
+    if ($conflicts.Count) { throw 'An application/daemon appeared during startup; refusing to launch another.' }
+    # The app remembers explicit --data-dir. Omit it for normal saved/default dataDir.
+    $launch = @{ FilePath=$exe; WorkingDirectory=$PSScriptRoot; PassThru=$true }
+    if ($explicitData) { $launch.ArgumentList = '--data-dir "' + $DataDirectory + '"' }
+    $appProcess = Start-Process @launch
+    $session.app = Get-KRIdentity $appProcess
+    Write-KRNewFile (Join-Path $folder 'app.identity.json') ($session.app | ConvertTo-Json)
+    Save-KRSession $statePath $session
+    Start-Sleep -Milliseconds 500
+    if ($appProcess.HasExited) { throw 'Application exited immediately; inspect diagnostics and run Stop.' }
 } catch {
-    if ($detailOwned -and (Test-Path -LiteralPath $detailPath) -and ([IO.File]::ReadAllText($detailPath) -eq $id)) { Remove-Item -LiteralPath $detailPath }
-    if ($stateOwned) { Remove-Item -LiteralPath $statePath }
+    $session.launchError = $_.ToString()
+    if ($stateOwned) {
+        try { Save-KRSession $statePath $session } catch { Write-Warning "Session update failed: $_" }
+        try { Write-KRNewFile (Join-Path $folder 'launch-error.txt') $session.launchError } catch { }
+        # If no app was launched, request/confirm worker exit. Never kill GUI/DB.
+        if ($workerProcess -and -not $appProcess) {
+            try {
+                $end = Join-Path $folder 'end.txt'
+                if (-not (Test-Path -LiteralPath $end)) { Write-KRNewFile $end ([DateTimeOffset]::Now.ToString('o')) }
+                if (-not $workerProcess.WaitForExit(10000)) { $workerProcess.Kill(); $workerProcess.WaitForExit(5000) | Out-Null }
+            } catch { Write-Warning "Worker exit not confirmed: $_" }
+        }
+        Write-Warning "Session retained at $folder; run Stop-Diagnostics.ps1 with the same data directory."
+    }
     throw
+} finally {
+    if ($workerProcess) { $workerProcess.Dispose() }
+    if ($appProcess) { $appProcess.Dispose() }
 }
 Write-Host "Diagnostics started: $folder"
-Write-Host "Detailed metadata logging: $(-not $Standard). Application notices the flag within its timer interval."
-Write-Host 'For final counters, close KRats Search normally before running Stop-Diagnostics.ps1.'
+Write-Host "Application launched (PID $($session.app.pid)); detailed logging: $(-not $Standard)."
+Write-Host 'Close KRats Search normally, then run Stop-Diagnostics.ps1.'
