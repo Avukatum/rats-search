@@ -52,8 +52,8 @@ const QStringList kDefaultTrackers = {
 
 // Outcome of a single tracker announce.
 struct AnnounceResult {
-    int seeders = 0;
-    int leechers = 0;
+    int seeders = -1;
+    int leechers = -1;
     int completed = -1;
     bool success = false;
     QString error;
@@ -111,8 +111,10 @@ AnnounceResult announceOne(
 // ============================================================================
 
 SwarmScraper::SwarmScraper(QObject* parent)
-    : QObject(parent), queue_({ kMaxConcurrent, kInteractiveSlots, kMaxQueued, kCooldownSecs, kRetrySecs })
+    : QObject(parent), dhtQueue_({ kMaxConcurrent, kInteractiveSlots, kMaxQueued, kCooldownSecs, kRetrySecs }),
+      trackerQueue_({ kMaxConcurrent, kInteractiveSlots, kMaxQueued, kCooldownSecs, kRetrySecs })
 {
+    clock_.start();
     // Sized to run a hash's trackers concurrently (plus some cross-hash overlap).
     // The tasks are blocking UDP announces (I/O-bound, not CPU-bound), so a cap
     // above the core count is fine; it just bounds how many sockets wait at once.
@@ -123,7 +125,10 @@ SwarmScraper::SwarmScraper(QObject* parent)
     connect(trackerStatsTimer_, &QTimer::timeout, this, [this] { reportTrackerStats("periodic"); });
     if (trackerChecksEnabled_) trackerStatsTimer_->start();
     bep33StatsTimer_ = new QTimer(this);
-    connect(bep33StatsTimer_, &QTimer::timeout, this, [this] { reportBep33Stats("periodic"); });
+    connect(bep33StatsTimer_, &QTimer::timeout, this, [this] {
+        reportBep33Stats("periodic");
+        reportSourceStats("periodic");
+    });
     bep33StatsTimer_->start(60000);
 }
 
@@ -214,7 +219,13 @@ void SwarmScraper::stop()
     if (stopping_.exchange(true)) return;
     trackerStatsTimer_->stop();
     bep33StatsTimer_->stop();
-    queue_.clear();
+    for (const auto source : {Dht, Trackers}) {
+        auto& stats = sourceStats_[source];
+        stats.shutdownQueued += queue(source).queued();
+        stats.shutdownRunning += queue(source).running();
+        queue(source).clear();
+    }
+    cycles_.clear();
     bep33Stats_.shutdownDiscarded += static_cast<quint64>(dhtPending_.size());
     dhtPending_.clear();
     // Drop tasks that have not started yet, then wait for the running announces to
@@ -225,6 +236,7 @@ void SwarmScraper::stop()
     threadPool_.waitForDone();
     reportTrackerStats("final");
     reportBep33Stats("final");
+    reportSourceStats("final");
 }
 
 // ============================================================================
@@ -245,46 +257,148 @@ bool SwarmScraper::requestScrape(const QString& infoHash, ScrapePriority priorit
     if (!trackerChecksEnabled_ && !bep33Enabled_)
         return false;
 
-    switch (queue_.submit(infoHash, priority, QDateTime::currentDateTimeUtc(), force)) {
-    case ScrapeQueue::Outcome::Started:
-        startScrape(infoHash);
-        return true;
-    case ScrapeQueue::Outcome::Queued:
-    case ScrapeQueue::Outcome::Running:
-        return true;
-    case ScrapeQueue::Outcome::CoolingDown:
+    if (!cycles_.contains(infoHash)) {
+        Cycle cycle;
+        cycle.id = ++nextCycleId_;
+        cycles_.insert(infoHash, cycle);
+    }
+
+    bool accepted = false;
+    std::array<bool, 2> launch{};
+    std::array<QStringList, 2> dropped;
+    const auto now = QDateTime::currentDateTimeUtc();
+    // Submit both sources before emitting any signals or launching either one.
+    for (const auto source : {Dht, Trackers}) {
+        auto& work = cycles_[infoHash].work[source];
+        const bool enabled = source == Dht ? bep33Enabled_ : trackerChecksEnabled_.load();
+        if (work.pending()) accepted = true;
+        if (!enabled || work.stage == Stage::Done) continue;
+        auto& stats = sourceStats_[source];
+        ++stats.submitted;
+        const auto result = queue(source).submit(infoHash, priority, now, force, &dropped[source]);
+        if (result == ScrapeQueue::Outcome::CoolingDown) continue;
+        accepted = true;
+        if (!work.pending()) {
+            work.stage = Stage::Queued;
+            work.submittedAt = clock_.elapsed();
+            ++stats.accepted;
+        }
+        launch[source] = result == ScrapeQueue::Outcome::Started;
+    }
+    if (!accepted) {
+        cycles_.remove(infoHash);
         return false;
     }
-    return false;
+    for (const auto source : {Dht, Trackers})
+        for (const auto& hash : dropped[source]) evict(hash, source);
+    for (const auto source : {Dht, Trackers})
+        if (launch[source]) startSource(infoHash, source);
+    return true;
 }
 
-// ============================================================================
-// Private Methods
-// ============================================================================
-
-void SwarmScraper::startDhtScrape(const QString& infoHash)
+void SwarmScraper::reportSourceStats(const char* phase)
 {
-    if (!bep33Enabled_ || !dhtTransport_ || dhtPending_.contains(infoHash))
+    for (const auto source : {Dht, Trackers}) {
+        const auto& s = sourceStats_[source];
+        qInfo().noquote() << "Swarm queue totals phase=" << phase << "scope=process source="
+            << (source == Dht ? "BEP33" : "trackers")
+            << "submit=" << s.submitted << "accepted=" << s.accepted
+            << "start=" << s.started << "finish=" << s.finished << "answered=" << s.answered
+            << "eviction=" << s.evicted << "depth=" << queue(source).queued()
+            << "running=" << queue(source).running()
+            << "shutdownQueued=" << s.shutdownQueued << "shutdownRunning=" << s.shutdownRunning
+            << "queueWaitSumMs=" << s.waitMs << "queueWaitMaxMs=" << s.maxWaitMs
+            << "durationSumMs=" << s.durationMs << "durationMaxMs=" << s.maxDurationMs;
+    }
+}
+
+void SwarmScraper::evict(const QString& hash, Source source)
+{
+    auto it = cycles_.find(hash);
+    if (it == cycles_.end() || it->work[source].stage != Stage::Queued) return;
+    it->work[source].stage = Stage::Evicted;
+    ++sourceStats_[source].evicted;
+    finishCycleIfIdle(hash);
+}
+
+void SwarmScraper::startSource(const QString& hash, Source source)
+{
+    auto it = cycles_.find(hash);
+    if (stopping_.load() || it == cycles_.end() || it->work[source].stage != Stage::Queued) return;
+    auto& work = it->work[source];
+    work.stage = Stage::Running;
+    work.startedAt = clock_.elapsed();
+    auto& stats = sourceStats_[source];
+    ++stats.started;
+    const auto wait = static_cast<quint64>(work.startedAt - work.submittedAt);
+    stats.waitMs += wait;
+    stats.maxWaitMs = std::max(stats.maxWaitMs, wait);
+    const auto id = it->id;
+    const bool notify = !it->started;
+    it->started = true;
+    if (notify) emit started(hash);
+    if (stopping_.load()) return;
+    if (source == Dht) startDhtScrape(hash, id);
+    else startTrackerScrape(hash, id);
+}
+
+void SwarmScraper::startDhtScrape(const QString& infoHash, quint64 id)
+{
+    if (bep33Enabled_ && dhtTransport_) {
+        auto future = dhtTransport_->requestDhtCounts(infoHash);
+        if (future.valid()) {
+            dhtPending_.insert(infoHash, PendingDht { std::move(future) });
+            ++bep33Stats_.requested;
+            if (common::metadataDetailEnabled()) qInfo() << "BEP33: statistics requested" << infoHash;
+        } else ++bep33Stats_.noFuture;
+    }
+    QTimer::singleShot(0, this, [this, infoHash, id] { pollDht(infoHash, id); });
+}
+
+void SwarmScraper::pollDht(const QString& hash, quint64 id)
+{
+    auto cycle = cycles_.find(hash);
+    if (stopping_.load() || cycle == cycles_.end() || cycle->id != id ||
+        cycle->work[Dht].stage != Stage::Running) return;
+
+    auto it = dhtPending_.find(hash);
+    if (it == dhtPending_.end()) {
+        finishSource(hash, id, Dht);
         return;
-    auto future = dhtTransport_->requestDhtCounts(infoHash);
-    if (future.valid()) {
-        dhtPending_.insert(infoHash, PendingDht { std::move(future) });
-        ++bep33Stats_.requested;
-        if (common::metadataDetailEnabled()) qInfo() << "BEP33: statistics requested" << infoHash;
-    } else ++bep33Stats_.noFuture;
+    }
+    if (!bep33Enabled_) {
+        dhtPending_.erase(it);
+        ++bep33Stats_.disabledDiscarded;
+        finishSource(hash, id, Dht);
+        return;
+    }
+    if (it->future.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
+        QTimer::singleShot(200, this, [this, hash, id] { pollDht(hash, id); });
+        return;
+    }
+    int seeders = -1, leechers = -1;
+    try {
+        const auto counts = it->future.get();
+        bep33Stats_.observe(static_cast<quint64>(counts.responses), counts.seeders, counts.leechers);
+        if (common::metadataDetailEnabled())
+            qInfo() << "BEP33:" << hash << "responses" << counts.responses
+                    << "seeders" << counts.seeders << "leechers" << counts.leechers;
+        cycle->dhtResponded = counts.responses > 0;
+        cycle->dhtSeeders = seeders = counts.seeders;
+        cycle->dhtLeechers = leechers = counts.leechers;
+        compareSources(*cycle);
+    } catch (const std::future_error&) {
+        ++bep33Stats_.futureError;
+        if (common::metadataDetailEnabled()) qInfo() << "BEP33: lookup ended without result" << hash;
+    }
+    dhtPending_.erase(it);
+    finishSource(hash, id, Dht, seeders, leechers);
 }
 
-void SwarmScraper::startScrape(const QString& infoHash)
+void SwarmScraper::startTrackerScrape(const QString& infoHash, quint64 id)
 {
-    emit started(infoHash);
-    // All indexed hashes and interactive requests share the original queue.
-    // The DHT client reuses metadata samples / active traversals when possible.
-    startDhtScrape(infoHash);
     if (!trackerChecksEnabled_) {
-        // DHT-only mode: no tracker sockets; finish asynchronously on the Qt thread.
-        QTimer::singleShot(0, this, [this, infoHash] {
-            onScrapeFinished(infoHash, false, -1, -1, -1);
-        });
+        QTimer::singleShot(0, this, [this, infoHash, id] { finishSource(infoHash, id, Trackers); });
         return;
     }
     const std::string hashStd = infoHash.toStdString();
@@ -300,7 +414,7 @@ void SwarmScraper::startScrape(const QString& infoHash)
 
     for (int tracker = 0; tracker < kDefaultTrackers.size(); ++tracker) {
         const std::string url = kDefaultTrackers.at(tracker).toStdString();
-        threadPool_.start([this, infoHash, state, url, hashStd, timeout, tracker]() {
+        threadPool_.start([this, infoHash, id, state, url, hashStd, timeout, tracker]() {
             // Skip the (blocking) announce entirely once shutdown starts, so a
             // stop() drains the pool promptly instead of firing every tracker.
             // The cancel predicate also aborts an announce already in progress
@@ -384,81 +498,78 @@ void SwarmScraper::startScrape(const QString& infoHash)
             }
             QMetaObject::invokeMethod(
                 this,
-                [this, infoHash, best, observations = state->observations]() {
-                    onScrapeFinished(infoHash, best.success, best.seeders, best.leechers, best.completed, observations);
+                [this, infoHash, id, best, observations = state->observations]() {
+                    onTrackerFinished(infoHash, id, best.success, best.seeders, best.leechers, best.completed, observations);
                 },
                 Qt::QueuedConnection);
         });
     }
 }
 
-void SwarmScraper::onScrapeFinished(const QString& infoHash, bool success, int seeders, int leechers, int completed,
-                                  std::shared_ptr<const TrackerObservations> observations)
+void SwarmScraper::compareSources(Cycle& cycle)
 {
-    if (stopping_.load())
-        return;
-
-    // All merging happens on the Qt thread. Poll the shared future without
-    // blocking the GUI. librats resolves subscribers on completion or deadline,
-    // and destruction of the DHT client breaks any outstanding promises.
-    // Disabling the feature must not keep the tracker result waiting for DHT.
-    if (!bep33Enabled_ && dhtPending_.remove(infoHash)) ++bep33Stats_.disabledDiscarded;
-    auto it = dhtPending_.find(infoHash);
-    if (it != dhtPending_.end()) {
-        if (it->future.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
-            try {
-                const auto counts = it->future.get();
-                bep33Stats_.observe(static_cast<quint64>(counts.responses), counts.seeders, counts.leechers);
-                if (common::metadataDetailEnabled())
-                    qInfo() << "BEP33:" << infoHash << "responses" << counts.responses
-                            << "seeders" << counts.seeders << "leechers" << counts.leechers;
-                if (observations && bep33Enabled_ && counts.responses > 0) {
-                    QMutexLocker lock(&trackerStatsMutex_);
-                    for (int i=0; i<kPublicTrackerCount; ++i) {
-                        const auto& one = (*observations)[i];
-                        if (!one.valid) continue;
-                        const bool comparable = (counts.seeders >= 0 && one.seeders >= 0)
-                                             || (counts.leechers >= 0 && one.leechers >= 0);
-                        if (!comparable) continue;
-                        ++trackerStats_[i].comparedBep33;
-                        if ((counts.seeders >= 0 && one.seeders > counts.seeders)
-                            || (counts.leechers >= 0 && one.leechers > counts.leechers))
-                            ++trackerStats_[i].higherBep33;
-                    }
-                }
-                if (bep33Enabled_ && (counts.seeders >= 0 || counts.leechers >= 0)) {
-                    if (!success) {
-                        seeders = leechers = completed = -1;
-                    }
-                    seeders = std::max(seeders, counts.seeders);
-                    leechers = std::max(leechers, counts.leechers);
-                    success = true;
-                }
-            } catch (const std::future_error&) {
-                ++bep33Stats_.futureError;
-                if (common::metadataDetailEnabled()) qInfo() << "BEP33: lookup ended without result" << infoHash;
-            }
-        } else {
-            QTimer::singleShot(200, this, [this, infoHash, success, seeders, leechers, completed, observations] {
-                onScrapeFinished(infoHash, success, seeders, leechers, completed, observations);
-            });
-            return;
-        }
-        dhtPending_.erase(it);
+    if (cycle.compared || !cycle.dhtResponded || !cycle.observations) return;
+    cycle.compared = true;
+    QMutexLocker lock(&trackerStatsMutex_);
+    for (int i = 0; i < kPublicTrackerCount; ++i) {
+        const auto& one = (*cycle.observations)[i];
+        if (!one.valid) continue;
+        const bool comparable = (cycle.dhtSeeders >= 0 && one.seeders >= 0) ||
+                                (cycle.dhtLeechers >= 0 && one.leechers >= 0);
+        if (!comparable) continue;
+        ++trackerStats_[i].comparedBep33;
+        if ((cycle.dhtSeeders >= 0 && one.seeders > cycle.dhtSeeders) ||
+            (cycle.dhtLeechers >= 0 && one.leechers > cycle.dhtLeechers))
+            ++trackerStats_[i].higherBep33;
     }
+}
 
-    const QStringList next = queue_.finish(infoHash, success);
+void SwarmScraper::onTrackerFinished(const QString& hash, quint64 id, bool success,
+    int seeders, int leechers, int completed, std::shared_ptr<const TrackerObservations> observations)
+{
+    auto it = cycles_.find(hash);
+    if (stopping_.load() || it == cycles_.end() || it->id != id ||
+        it->work[Trackers].stage != Stage::Running) return;
+    it->observations = std::move(observations);
+    compareSources(*it);
+    if (!success) seeders = leechers = completed = -1;
+    finishSource(hash, id, Trackers, seeders, leechers, completed);
+}
 
-    if (success) {
-        emit scraped(infoHash, seeders, leechers, completed);
-    }
-    emit finished(infoHash, success && (seeders >= 0 || leechers >= 0 || completed >= 0));
+void SwarmScraper::finishSource(const QString& hash, quint64 id, Source source,
+    int seeders, int leechers, int completed)
+{
+    auto it = cycles_.find(hash);
+    if (stopping_.load() || it == cycles_.end() || it->id != id ||
+        it->work[source].stage != Stage::Running) return;
 
-    if (!stopping_.load()) {
-        for (const QString& hash : next) {
-            startScrape(hash);
-        }
-    }
+    const bool found = seeders >= 0 || leechers >= 0 || completed >= 0;
+    auto& work = it->work[source];
+    auto& stats = sourceStats_[source];
+    const auto duration = static_cast<quint64>(clock_.elapsed() - work.startedAt);
+    stats.durationMs += duration;
+    stats.maxDurationMs = std::max(stats.maxDurationMs, duration);
+    ++stats.finished;
+    if (found) ++stats.answered;
+    work.stage = Stage::Done;
+    it->counts.merge(seeders, leechers, completed);
+    const auto merged = it->counts;
+    const auto next = queue(source).finish(hash, found);
+
+    // Independent early writes, never combine a previous cycle's maxima.
+    if (found) emit scraped(hash, merged.seeders, merged.leechers, merged.completed);
+    finishCycleIfIdle(hash);
+    if (!stopping_.load())
+        for (const auto& nextHash : next) startSource(nextHash, source);
+}
+
+void SwarmScraper::finishCycleIfIdle(const QString& hash)
+{
+    const auto it = cycles_.find(hash);
+    if (it == cycles_.end() || it->work[Dht].pending() || it->work[Trackers].pending()) return;
+    const bool found = it->counts.known();
+    cycles_.erase(it);
+    emit finished(hash, found);
 }
 
 } // namespace rats::net

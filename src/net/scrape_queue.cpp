@@ -4,7 +4,7 @@ namespace rats::net {
 
 ScrapeQueue::ScrapeQueue(const Limits& limits) : limits_(limits) { }
 
-ScrapeQueue::Outcome ScrapeQueue::submit(const QString& hash, ScrapePriority priority, const QDateTime& now, bool force)
+ScrapeQueue::Outcome ScrapeQueue::submit(const QString& hash, ScrapePriority priority, const QDateTime& now, bool force, QStringList* evicted)
 {
     if (running_.contains(hash))
         return Outcome::Running;
@@ -29,8 +29,10 @@ ScrapeQueue::Outcome ScrapeQueue::submit(const QString& hash, ScrapePriority pri
         interactive_.append(hash);
     } else {
         background_.append(hash);
-        while (background_.size() > limits_.maxQueued)
-            background_.removeFirst();
+        while (background_.size() > limits_.maxQueued) {
+            const auto dropped = background_.takeFirst();
+            if (evicted) evicted->append(dropped);
+        }
     }
     return Outcome::Queued;
 }

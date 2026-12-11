@@ -82,6 +82,8 @@ private slots:
 
 private:
     void setActivePart(const QString& hash, unsigned part, bool active);
+    void reportCountPersistence(const char* phase);
+    quint64 countWrites_ = 0, countWritesOk_ = 0;
     QHash<QString, unsigned> activeParts_;
     bool stopping_ = false;
     struct RecentCounts {

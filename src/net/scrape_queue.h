@@ -56,7 +56,7 @@ public:
     explicit ScrapeQueue(const Limits& limits);
 
     Outcome submit(
-        const QString& hash, ScrapePriority priority, const QDateTime& now = QDateTime::currentDateTimeUtc(), bool force = false);
+        const QString& hash, ScrapePriority priority, const QDateTime& now = QDateTime::currentDateTimeUtc(), bool force = false, QStringList* evicted = nullptr);
 
     // Release `hash`'s slot and start its quiet period (`succeeded` picks which
     // one). Returns the queued hashes that now hold a slot — the caller launches

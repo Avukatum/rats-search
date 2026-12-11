@@ -2,6 +2,8 @@
 #define RATS_NET_SWARM_SCRAPER_H
 
 #include "net/scrape_queue.h"
+#include "net/swarm_cycle_counts.h"
+#include <QElapsedTimer>
 #include "common/bep33_diagnostics.h"
 #include "net/tracker_cooldown.h"
 #include "net/p2p_transport.h"
@@ -65,26 +67,56 @@ public:
     static constexpr int kTimeoutMs = 15000; // 15 s per announce
     static constexpr int kCooldownSecs = 300; // 5 min after an answered scrape
     static constexpr int kRetrySecs = 60; // after a scrape no tracker answered
-    static constexpr int kMaxConcurrent = 5; // concurrent background scrapes
+    static constexpr int kMaxConcurrent = 8; // concurrent background scrapes
     static constexpr int kInteractiveSlots = 2; // extra slots for interactive ones
     static constexpr int kMaxQueued = 500; // background backlog, oldest dropped
 
 signals:
     void started(const QString& infoHash);
-    // Emitted once, on success, with the best swarm counts seen across the
-    // torrent's trackers. Not emitted when every tracker fails.
+    // Early result from either source; values are the maximum known within
+    // this cycle only. finished() follows once every accepted source is done.
     void scraped(const QString& infoHash, int seeders, int leechers, int completed);
     // Emitted after the result (including failures) for interactive/batch progress.
     void finished(const QString& infoHash, bool found);
 
 private:
-    // Fan out to every default tracker, keep the best successful result, then
-    // report it back on this object's thread via onScrapeFinished().
-    void startScrape(const QString& infoHash);
-
-    // Free the hash's slot, emit its result and launch whatever was waiting.
-    void onScrapeFinished(const QString& infoHash, bool success, int seeders, int leechers, int completed,
-                          std::shared_ptr<const TrackerObservations> observations = {});
+    enum Source { Dht = 0, Trackers = 1 };
+    enum class Stage { None, Queued, Running, Done, Evicted };
+    struct Work {
+        Stage stage = Stage::None;
+        qint64 submittedAt = 0, startedAt = 0;
+        bool pending() const { return stage == Stage::Queued || stage == Stage::Running; }
+    };
+    struct Cycle {
+        quint64 id = 0;
+        std::array<Work, 2> work;
+        SwarmCycleCounts counts;
+        bool started = false, compared = false, dhtResponded = false;
+        int dhtSeeders = -1, dhtLeechers = -1;
+        std::shared_ptr<const TrackerObservations> observations;
+    };
+    struct SourceStats {
+        quint64 submitted = 0, accepted = 0, started = 0, finished = 0,
+            answered = 0, evicted = 0, shutdownQueued = 0, shutdownRunning = 0,
+            waitMs = 0, maxWaitMs = 0, durationMs = 0, maxDurationMs = 0;
+    };
+    QHash<QString, Cycle> cycles_;
+    quint64 nextCycleId_ = 0;
+    QElapsedTimer clock_;
+    std::array<SourceStats, 2> sourceStats_{};
+    ScrapeQueue& queue(Source source) { return source == Dht ? dhtQueue_ : trackerQueue_; }
+    void startSource(const QString& hash, Source source);
+    void finishSource(const QString& hash, quint64 id, Source source,
+                      int seeders = -1, int leechers = -1, int completed = -1);
+    void finishCycleIfIdle(const QString& hash);
+    void evict(const QString& hash, Source source);
+    void compareSources(Cycle& cycle);
+    void reportSourceStats(const char* phase);
+    void startTrackerScrape(const QString& hash, quint64 id);
+    void onTrackerFinished(const QString& hash, quint64 id, bool success,
+                           int seeders, int leechers, int completed,
+                           std::shared_ptr<const TrackerObservations> observations);
+    void pollDht(const QString& hash, quint64 id);
     void reportTrackerStats(const char* phase);
     struct TrackerStats {
         quint64 attempted = 0, valid = 0, nonzero = 0, zero = 0, unknown = 0,
@@ -103,9 +135,9 @@ private:
     static constexpr int kInfoHashHexLength = 40; // 20-byte hash as hex
     static constexpr int kMaxPoolThreads = 16; // announce worker threads
 
-    void startDhtScrape(const QString& infoHash);
+    void startDhtScrape(const QString& infoHash, quint64 id);
     // The DHT library owns the deadline/cancellation of an explicit lookup.
-    // The existing ScrapeQueue bounds both tracker and BEP 33 work.
+    // Only the DHT queue owns the DHT slot.
     struct PendingDht {
         std::shared_future<P2PTransport::DhtCounts> future;
     };
@@ -114,7 +146,8 @@ private:
     bool bep33Enabled_ = false;
     QHash<QString, PendingDht> dhtPending_;
 
-    ScrapeQueue queue_;
+    ScrapeQueue dhtQueue_;
+    ScrapeQueue trackerQueue_;
 
     // Dedicated pool for the blocking tracker announces so shutdown can drain it
     // deterministically (the global pool is shared and not ours to wait on).

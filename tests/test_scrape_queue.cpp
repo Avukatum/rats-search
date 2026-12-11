@@ -1,4 +1,5 @@
 #include "net/scrape_queue.h"
+#include "net/swarm_cycle_counts.h"
 
 #include <QTimeZone>
 #include <QtTest/QtTest>
@@ -136,6 +137,48 @@ private slots:
         q.finish(hash(1), false, t0.addSecs(60));
         QCOMPARE(q.submit(hash(1), ScrapePriority::Interactive, t0.addSecs(119), true), Outcome::CoolingDown);
         QCOMPARE(q.submit(hash(1), ScrapePriority::Interactive, t0.addSecs(120), true), Outcome::Started);
+    }
+
+    void independentSourcesAndEviction()
+    {
+        ScrapeQueue dht({8, 2, 500, 300, 60});
+        ScrapeQueue trackers({8, 2, 500, 300, 60});
+        for (int i = 1; i <= 8; ++i) {
+            QCOMPARE(dht.submit(hash(i), ScrapePriority::Background, t0), Outcome::Started);
+            QCOMPARE(trackers.submit(hash(i), ScrapePriority::Background, t0), Outcome::Started);
+        }
+        QStringList evicted;
+        for (int i = 9; i <= 509; ++i)
+            QCOMPARE(trackers.submit(hash(i), ScrapePriority::Background, t0, false, &evicted), Outcome::Queued);
+        QCOMPARE(evicted, QStringList{hash(9)});
+        QCOMPARE(trackers.queued(), 500);
+        QCOMPARE(dht.queued(), 0);
+        QCOMPARE(dht.finish(hash(1), true, t0), QStringList{});
+        QCOMPARE(dht.submit(hash(509), ScrapePriority::Background, t0), Outcome::Started);
+        QCOMPARE(trackers.running(), 8);
+        QCOMPARE(trackers.submit(hash(509), ScrapePriority::Interactive, t0), Outcome::Started);
+        QCOMPARE(trackers.submit(hash(510), ScrapePriority::Interactive, t0), Outcome::Started);
+        QCOMPARE(trackers.running(), 10);
+        QCOMPARE(trackers.submit(hash(511), ScrapePriority::Interactive, t0), Outcome::Queued);
+        QCOMPARE(trackers.finish(hash(510), false, t0), QStringList{hash(511)});
+    }
+
+    void countsMergeWithinOneCycleOnly()
+    {
+        rats::net::SwarmCycleCounts dhtFirst, trackerFirst, fresh;
+        QVERIFY(!fresh.known());
+        dhtFirst.merge(0, 12, -1);
+        QVERIFY(dhtFirst.known());
+        QCOMPARE(dhtFirst.seeders, 0);
+        dhtFirst.merge(8, -1, -1);
+        trackerFirst.merge(8, -1, -1);
+        trackerFirst.merge(0, 12, -1);
+        QCOMPARE(dhtFirst.seeders, trackerFirst.seeders);
+        QCOMPARE(dhtFirst.leechers, trackerFirst.leechers);
+        QCOMPARE(dhtFirst.completed, -1);
+        fresh.merge(1, 0, -1);
+        QCOMPARE(fresh.seeders, 1);
+        QCOMPARE(fresh.leechers, 0);
     }
 
     void clearDropsQueueButKeepsRunning()

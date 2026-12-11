@@ -3,6 +3,9 @@
 #include "data/torrent_repository.h"
 #include "net/swarm_scraper.h"
 #include "net/tracker_site_scraper.h"
+#include "common/logging.h"
+#include <QDebug>
+#include <QTimer>
 
 namespace rats::service {
 
@@ -23,6 +26,15 @@ TrackerService::TrackerService(net::SwarmScraper* swarmScraper, net::TrackerSite
     connect(siteScraper_, &net::TrackerSiteScraper::finished, this, &TrackerService::infoChecked);
     connect(swarmScraper_, &net::SwarmScraper::finished, this, &TrackerService::countsChecked);
     connect(siteScraper_, &net::TrackerSiteScraper::resultFinished, this, &TrackerService::infoResultChecked);
+    auto* timer = new QTimer(this);
+    connect(timer, &QTimer::timeout, this, [this] { reportCountPersistence("periodic"); });
+    timer->start(60000);
+}
+
+void TrackerService::reportCountPersistence(const char* phase)
+{
+    qInfo().noquote() << "Swarm persistence totals phase=" << phase << "scope=process attempted="
+        << countWrites_ << "saved=" << countWritesOk_;
 }
 
 void TrackerService::setActivePart(const QString& hash, unsigned part, bool active)
@@ -65,6 +77,7 @@ void TrackerService::stop()
     // Stop forwarding first so a late torrentIndexed / API call issues nothing,
     // then drain the scrapers (blocking announces / in-flight HTTP).
     stopping_ = true;
+    reportCountPersistence("final");
     const auto active = activeChecks();
     activeParts_.clear();
     for (const auto& hash : active) emit refreshStateChanged(hash, false);
@@ -89,8 +102,12 @@ void TrackerService::onTorrentIndexed(const domain::Torrent& torrent)
 {
     // A remote hit may have been scraped before the local row was created.
     // Carry its fresh result into that row rather than waiting out the cooldown.
-    if (const auto* counts = recentCounts(torrent.hash))
-        repository_->updateTrackerCounts(torrent.hash, counts->seeders, counts->leechers, counts->completed);
+    if (const auto* counts = recentCounts(torrent.hash)) {
+        ++countWrites_;
+        const bool saved = repository_->updateTrackerCounts(torrent.hash, counts->seeders, counts->leechers, counts->completed);
+        if (saved) ++countWritesOk_;
+        if (common::metadataDetailEnabled()) qInfo() << "Swarm counts persistence" << torrent.hash << "saved=" << saved << "cached=1";
+    }
 }
 
 void TrackerService::onTorrentIndexedForScrape(const domain::Torrent& torrent)
@@ -125,7 +142,10 @@ void TrackerService::onCountsScraped(const QString& hash, int seeders, int leech
     if (completed >= 0) counts->completed = completed;
     counts->sampled = std::chrono::steady_clock::now();
     recentCounts_.insert(hash.toLower(), counts);
-    repository_->updateTrackerCounts(hash, seeders, leechers, completed);
+    ++countWrites_;
+    const bool saved = repository_->updateTrackerCounts(hash, seeders, leechers, completed);
+    if (saved) ++countWritesOk_;
+    if (common::metadataDetailEnabled()) qInfo() << "Swarm counts persistence" << hash << "saved=" << saved << "cached=0";
     emit countsUpdated(hash, seeders, leechers, completed);
 }
 
