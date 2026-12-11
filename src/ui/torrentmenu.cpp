@@ -43,7 +43,7 @@ void addStandardTorrentMenu(QMenu* menu, QObject* context, const rats::domain::T
     if (favorites) {
         menu->addSeparator();
         const bool remove = favorites->isFavorite(torrent.hash);
-        auto* action = menu->addAction(remove ? tr("★ Remove from Favorites") : tr("⭐ Add to Favorites"));
+        auto* action = menu->addAction(remove ? tr("⭐ Remove from Favorites") : tr("⭐ Add to Favorites"));
         QObject::connect(action, &QAction::triggered, context, [favorites, torrent, remove, notify, tr] {
             if (remove) {
                 if (favorites->remove(torrent.hash) && notify) notify(tr("Removed from favorites"));

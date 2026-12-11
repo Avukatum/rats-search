@@ -172,7 +172,7 @@ void DownloadItemWidget::setPaused(bool paused)
 void DownloadItemWidget::setFavorite(bool favorite)
 {
     if (favorite) {
-        favoriteButton_->setText(tr("★ Favorited"));
+        favoriteButton_->setText(tr("⭐ Favorited"));
         favoriteButton_->setObjectName("warningButton");
     } else {
         favoriteButton_->setText(tr("⭐ Favorite"));

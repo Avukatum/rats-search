@@ -237,8 +237,8 @@
     </message>
     <message>
         <location filename="../src/ui/downloadswidget.cpp" line="173"/>
-        <source>★ Favorited</source>
-        <translation>★ В избранном</translation>
+        <source>⭐ Favorited</source>
+        <translation>⭐ В избранном</translation>
     </message>
 </context>
 <context>
@@ -843,8 +843,8 @@ or they will be added automatically when you create or import a torrent.</source
     </message>
     <message>
         <location filename="../src/ui/mainwindow.cpp" line="1279"/>
-        <source>★ Remove from Favorites</source>
-        <translation>★ Удалить из избранного</translation>
+        <source>⭐ Remove from Favorites</source>
+        <translation>⭐ Удалить из избранного</translation>
     </message>
     <message>
         <location filename="../src/ui/mainwindow.cpp" line="1282"/>
@@ -2369,8 +2369,8 @@ Do you want to install the update now?</source>
     </message>
     <message>
         <location filename="../src/ui/torrentdetailspanel.cpp" line="629"/>
-        <source>★ In Favorites (Remove)</source>
-        <translation>★ В избранном (удалить)</translation>
+        <source>⭐ In Favorites (Remove)</source>
+        <translation>⭐ В избранном (удалить)</translation>
     </message>
     <message numerus="yes">
         <location filename="../src/ui/torrentdetailspanel.cpp" line="680"/>

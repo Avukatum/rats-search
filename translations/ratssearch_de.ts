@@ -237,8 +237,8 @@
     </message>
     <message>
         <location filename="../src/ui/downloadswidget.cpp" line="173"/>
-        <source>★ Favorited</source>
-        <translation>★ Favorisiert</translation>
+        <source>⭐ Favorited</source>
+        <translation>⭐ Favorisiert</translation>
     </message>
 </context>
 <context>
@@ -826,8 +826,8 @@ Bereits im Index: %2</translation>
     </message>
     <message>
         <location filename="../src/ui/mainwindow.cpp" line="1279"/>
-        <source>★ Remove from Favorites</source>
-        <translation>★ Aus Favoriten entfernen</translation>
+        <source>⭐ Remove from Favorites</source>
+        <translation>⭐ Aus Favoriten entfernen</translation>
     </message>
     <message>
         <location filename="../src/ui/mainwindow.cpp" line="1282"/>
@@ -2280,8 +2280,8 @@ Möchten Sie das Update jetzt installieren?</translation>
     </message>
     <message>
         <location filename="../src/ui/torrentdetailspanel.cpp" line="629"/>
-        <source>★ In Favorites (Remove)</source>
-        <translation>★ In Favoriten (entfernen)</translation>
+        <source>⭐ In Favorites (Remove)</source>
+        <translation>⭐ In Favoriten (entfernen)</translation>
     </message>
     <message numerus="yes">
         <location filename="../src/ui/torrentdetailspanel.cpp" line="680"/>

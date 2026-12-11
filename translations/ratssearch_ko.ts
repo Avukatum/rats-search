@@ -237,8 +237,8 @@
     </message>
     <message>
         <location filename="../src/ui/downloadswidget.cpp" line="173"/>
-        <source>★ Favorited</source>
-        <translation>★ 즐겨찾기됨</translation>
+        <source>⭐ Favorited</source>
+        <translation>⭐ 즐겨찾기됨</translation>
     </message>
 </context>
 <context>
@@ -825,8 +825,8 @@ or they will be added automatically when you create or import a torrent.</source
     </message>
     <message>
         <location filename="../src/ui/mainwindow.cpp" line="1279"/>
-        <source>★ Remove from Favorites</source>
-        <translation>★ 즐겨찾기에서 제거</translation>
+        <source>⭐ Remove from Favorites</source>
+        <translation>⭐ 즐겨찾기에서 제거</translation>
     </message>
     <message>
         <location filename="../src/ui/mainwindow.cpp" line="1282"/>
@@ -2279,8 +2279,8 @@ Do you want to install the update now?</source>
     </message>
     <message>
         <location filename="../src/ui/torrentdetailspanel.cpp" line="629"/>
-        <source>★ In Favorites (Remove)</source>
-        <translation>★ 즐겨찾기에 있음(제거)</translation>
+        <source>⭐ In Favorites (Remove)</source>
+        <translation>⭐ 즐겨찾기에 있음(제거)</translation>
     </message>
     <message numerus="yes">
         <location filename="../src/ui/torrentdetailspanel.cpp" line="680"/>

@@ -303,7 +303,7 @@ QListWidgetItem* ActivityWidget::createTorrentItem(const rats::domain::Torrent& 
 
     // Primary text: icon + name
     const bool favorite = app_ && app_->favorites() && app_->favorites()->isFavorite(torrent.hash);
-    QString primaryText = QString("%1 %2%3").arg(icon, favorite ? QStringLiteral("★ ") : QString(), torrent.name);
+    QString primaryText = QString("%1 %2%3").arg(icon, favorite ? QStringLiteral("⭐ ") : QString(), torrent.name);
 
     // Secondary text: size, seeders, date
     QString secondaryText;

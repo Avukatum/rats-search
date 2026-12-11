@@ -237,8 +237,8 @@
     </message>
     <message>
         <location filename="../src/ui/downloadswidget.cpp" line="173"/>
-        <source>★ Favorited</source>
-        <translation>★ En favoritos</translation>
+        <source>⭐ Favorited</source>
+        <translation>⭐ En favoritos</translation>
     </message>
 </context>
 <context>
@@ -826,8 +826,8 @@ Ya estaban en su índice: %2</translation>
     </message>
     <message>
         <location filename="../src/ui/mainwindow.cpp" line="1279"/>
-        <source>★ Remove from Favorites</source>
-        <translation>★ Quitar de favoritos</translation>
+        <source>⭐ Remove from Favorites</source>
+        <translation>⭐ Quitar de favoritos</translation>
     </message>
     <message>
         <location filename="../src/ui/mainwindow.cpp" line="1282"/>
@@ -2280,8 +2280,8 @@ La aplicación se cerrará y se reiniciará automáticamente.
     </message>
     <message>
         <location filename="../src/ui/torrentdetailspanel.cpp" line="629"/>
-        <source>★ In Favorites (Remove)</source>
-        <translation>★ En favoritos (quitar)</translation>
+        <source>⭐ In Favorites (Remove)</source>
+        <translation>⭐ En favoritos (quitar)</translation>
     </message>
     <message numerus="yes">
         <location filename="../src/ui/torrentdetailspanel.cpp" line="680"/>

@@ -651,7 +651,7 @@ void TorrentDetailsPanel::updateFavoriteButton()
     }
 
     if (app_->favorites()->isFavorite(currentHash_)) {
-        favoriteButton_->setText(tr("★ In Favorites (Remove)"));
+        favoriteButton_->setText(tr("⭐ In Favorites (Remove)"));
         favoriteButton_->setObjectName("warningButton");
     } else {
         favoriteButton_->setText(tr("⭐ Add to Favorites"));

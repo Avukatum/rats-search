@@ -143,7 +143,7 @@ void TorrentItemDelegate::paint(QPainter* painter, const QStyleOptionViewItem& o
             painter->setFont(iconFont);
             painter->setPen(option.state & QStyle::State_Selected ? selectedTextColor : QColor(196, 139, 20));
             painter->drawText(QRect(nameRect.left(), nameRect.top(), width, nameRect.height()),
-                Qt::AlignVCenter | Qt::AlignHCenter, QStringLiteral("★"));
+                Qt::AlignVCenter | Qt::AlignHCenter, QStringLiteral("⭐"));
             nameRect.setLeft(nameRect.left() + width + 2);
         }
 
