@@ -79,8 +79,16 @@ function Test-KRIdentity($A,$B) {
 }
 function Save-KRSession([string]$Path,$Session) {
     $tmp = $Path + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+    # Windows PowerShell 5.1 can coerce a null string argument to an empty path.
+    # Supply a real, unique backup path on the same volume instead.
+    $backup = $tmp + '.bak'
     Write-KRNewFile $tmp ($Session | ConvertTo-Json -Depth 6)
-    try { [IO.File]::Replace($tmp,$Path,$null) } finally {
+    try {
+        [IO.File]::Replace($tmp,$Path,$backup)
+        # Replacement succeeded; the backup is only the previous control record.
+        try { Remove-Item -LiteralPath $backup -ErrorAction Stop }
+        catch { Write-Warning "Previous session control backup retained: $backup" }
+    } finally {
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp }
     }
 }

@@ -39,6 +39,17 @@ try {
     $state = Join-Path $data 'krats-diagnostics-session.json'
     $flag = Join-Path $data 'krats-detailed-logging.flag'
     $raw = Join-Path $data 'rats-search.log'
+    # Exercise the actual File.Replace call in Windows PowerShell 5.1 twice.
+    $updatePath = Join-Path $data 'session update with spaces.json'
+    Write-KRNewFile $updatePath '{"step":0}'
+    Save-KRSession $updatePath ([ordered]@{ step=1; monitor=@{ pid=123; startTicks='123456789012345678' } })
+    $updated = Get-Content -LiteralPath $updatePath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($updated.step -ne 1 -or $updated.monitor.pid -ne 123 -or $updated.monitor.startTicks -ne '123456789012345678') { throw 'First state replacement failed.' }
+    Save-KRSession $updatePath ([ordered]@{ step=2; app=@{ pid=456 } })
+    $updated = Get-Content -LiteralPath $updatePath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($updated.step -ne 2 -or $updated.app.pid -ne 456) { throw 'Second state replacement failed.' }
+    if (@(Get-ChildItem -LiteralPath $data -File | Where-Object { $_.Name -like 'session update with spaces.json.*' }).Count) { throw 'Unexpected temporary session update files.' }
+
     Write-KRNewFile $state 'synthetic interrupted state'
     Write-KRNewFile $flag 'synthetic flag'
     Write-KRNewFile $raw 'raw log must remain'
