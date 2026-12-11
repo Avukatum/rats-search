@@ -98,6 +98,33 @@ try {
         if ($code -ne 0 -or $output -notmatch 'No diagnostics session is active') { throw "Stop -File preflight failed: $output" }
     } finally { $ErrorActionPreference = $savedPreference; Pop-Location }
 
+    # Reproduce a live orphan: no saved state/identity, but a real worker
+    # with the exact launch arguments and its own session.owner marker.
+    $worker = Join-Path $package 'monitor-diagnostics.ps1'
+    $orphanId = [guid]::NewGuid().ToString('N')
+    $orphan = Join-Path $out ('KRats-orphan-' + $orphanId.Substring(0,8))
+    [IO.Directory]::CreateDirectory($orphan) | Out-Null
+    Write-KRNewFile (Join-Path $orphan 'session.owner') $orphanId
+    Write-KRNewFile $worker 'param($SessionDirectory,$DataDirectory,$DaemonExe,$IntervalSeconds) ; while (-not (Test-Path -LiteralPath (Join-Path $SessionDirectory "end.txt"))) { Start-Sleep -Milliseconds 100 }'
+    $arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $worker + '" -SessionDirectory "' + $orphan + '" -DataDirectory "' + $data + '" -DaemonExe "unused" -IntervalSeconds 60'
+    $launch = Get-KRMonitorLaunch ('powershell.exe ' + $arguments)
+    if (-not $launch -or $launch.script -ne $worker -or $launch.folder -ne $orphan -or $launch.data -ne $data) { throw 'Monitor launch matching failed.' }
+    if (Get-KRMonitorLaunch ('powershell.exe -Command "' + $arguments + '"')) { throw 'Unrelated PowerShell invocation matched.' }
+    $orphanProc = Start-Process -FilePath $psExe -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    try {
+        $seen = $false
+        for ($i=0; $i -lt 20 -and -not $orphanProc.HasExited; $i++) {
+            if (@(Get-KRSessionMonitors $data | Where-Object { $_.pid -eq $orphanProc.Id }).Count) { $seen = $true; break }
+            Start-Sleep -Milliseconds 250
+        }
+        if (-not $seen) { throw 'Synthetic orphan not detected.' }
+        Stop-KRAbandonedMonitors $data $worker
+        if (-not $orphanProc.WaitForExit(5000) -or -not (Test-Path -LiteralPath (Join-Path $orphan 'end.txt'))) { throw 'Orphan recovery failed.' }
+        if (-not (Test-Path -LiteralPath (Join-Path $orphan 'session.owner'))) { throw 'Orphan session files removed.' }
+    } finally {
+        if (-not $orphanProc.HasExited) { $orphanProc.Kill(); $orphanProc.WaitForExit(5000) | Out-Null }
+        $orphanProc.Dispose()
+    }
     Write-Host 'Diagnostic helper regression tests passed.'
 } finally {
     # Only the unique synthetic test directory, not real diagnostics.

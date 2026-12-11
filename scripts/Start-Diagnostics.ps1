@@ -33,6 +33,7 @@ $statePath = Join-Path $DataDirectory 'krats-diagnostics-session.json'
 $detailPath = Join-Path $DataDirectory 'krats-detailed-logging.flag'
 if (-not [IO.Path]::IsPathRooted($OutputDirectory)) { $OutputDirectory = Join-Path $scriptDirectory $OutputDirectory }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
+Stop-KRAbandonedMonitors $DataDirectory $worker
 if ((Test-Path -LiteralPath $statePath) -or (Test-Path -LiteralPath $detailPath)) {
     Write-Host 'Recovering interrupted diagnostics session...'
     Save-KRInterruptedSession $DataDirectory $OutputDirectory

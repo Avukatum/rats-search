@@ -21,6 +21,7 @@ try {
 $statePath = Join-Path $DataDirectory 'krats-diagnostics-session.json'
 $detailPath = Join-Path $DataDirectory 'krats-detailed-logging.flag'
 if ($RecoverOnly -or -not (Test-Path -LiteralPath $statePath -PathType Leaf)) {
+    Stop-KRAbandonedMonitors $DataDirectory (Join-Path (Split-Path -Parent $helper) 'monitor-diagnostics.ps1')
     if ((Test-Path -LiteralPath $statePath) -or (Test-Path -LiteralPath $detailPath)) {
         Save-KRInterruptedSession $DataDirectory (Join-Path $scriptDirectory 'diagnostic-results')
     } else { Write-Host 'No diagnostics session is active.' }
@@ -114,10 +115,8 @@ if ($monitor) {
         } else { $stopOutcomes.monitor = 'graceful' }
     } finally { $monitor.Dispose() }
 }
-# Legacy state or a partially written state: refuse an unidentified matching worker.
-$unverifiedWorkers = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -OperationTimeoutSec 5 -ErrorAction Stop |
-    Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.IndexOf($folder,[StringComparison]::OrdinalIgnoreCase) -ge 0 -and $_.CommandLine -match 'monitor-diagnostics\.ps1' })
-if ($unverifiedWorkers.Count) { throw "Unverified monitor PID $($unverifiedWorkers.ProcessId -join ', '); state retained." }
+# Also stop verified orphan workers whose identity was never saved in state.
+Stop-KRAbandonedMonitors $DataDirectory (Join-Path (Split-Path -Parent $helper) 'monitor-diagnostics.ps1')
 $monitorStatus = if ($stopOutcomes.monitor -eq 'forced') { 'forced' } elseif (Test-Path -LiteralPath $done) { (Get-Content -LiteralPath $done -Raw).Trim() } else { 'exitedWithoutMarker' }
 if ($monitorStatus -ne 'ok') { Write-Warning "Monitor status: $monitorStatus" }
 Write-Host 'Collecting final settings and database inventory...'

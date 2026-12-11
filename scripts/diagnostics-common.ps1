@@ -156,12 +156,78 @@ function Enter-KRDiagnosticsLock([string]$DataDirectory) {
     try { [IO.File]::Open($path,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None) }
     catch { throw 'Another diagnostics operation is running, or its lock is inaccessible. Close that operation and retry.' }
 }
-function Assert-KRNoDiagnosticsProcesses {
+function Assert-KRNoApplicationProcesses {
     $apps = @(Get-Process -Name KRSearch,RatsSearch,krsearchd,searchd -ErrorAction SilentlyContinue)
     if ($apps.Count) { throw "Application/daemon still running (PID $($apps.Id -join ', ')). Close normally and run Stop." }
-    $workers = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -OperationTimeoutSec 5 -ErrorAction Stop |
-        Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match '(?i)monitor-diagnostics\.ps1' })
-    if ($workers.Count) { throw "Diagnostic monitor still running (PID $($workers.ProcessId -join ', ')). Run Stop to finish the active session." }
+}
+# Match the worker's actual -File invocation and complete quoted arguments,
+# not a substring in an unrelated PowerShell command or another data directory.
+function Get-KRMonitorLaunch([string]$CommandLine) {
+    $pattern = '(?i)^\s*(?:"[^"]+"|[^\s"]+)\s+-NoProfile\s+(?:-NonInteractive\s+)?(?:-ExecutionPolicy\s+Bypass\s+)?-File\s+"(?<script>[^"]+\\monitor-diagnostics\.ps1)"\s+-SessionDirectory\s+"(?<folder>[^"]+)"\s+-DataDirectory\s+"(?<data>[^"]+)"(?:\s|$)'
+    $m = [regex]::Match($CommandLine,$pattern)
+    if ($m.Success) {
+        [pscustomobject]@{ script=$m.Groups['script'].Value; folder=$m.Groups['folder'].Value; data=$m.Groups['data'].Value }
+    }
+}
+function Get-KRSessionMonitors([string]$DataDirectory) {
+    foreach ($row in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -OperationTimeoutSec 5 -ErrorAction Stop)) {
+        if ($row.ProcessId -eq $PID -or -not $row.CommandLine) { continue }
+        $launch = Get-KRMonitorLaunch $row.CommandLine
+        if ($launch -and $launch.data -eq $DataDirectory) {
+            [pscustomobject]@{ pid=$row.ProcessId; command=$row.CommandLine; script=$launch.script; folder=$launch.folder }
+        }
+    }
+}
+function Assert-KRNoDiagnosticsProcesses([string]$DataDirectory) {
+    Assert-KRNoApplicationProcesses
+    $workers = @(Get-KRSessionMonitors $DataDirectory)
+    if ($workers.Count) { throw "Diagnostic monitor still running (PID $($workers.pid -join ', ')); session retained." }
+}
+# Recover an orphan even if its identity was never written to the state JSON.
+# Require exact package worker, data directory and a valid session owner marker.
+# Only the monitor process may be forcibly terminated; never GUI or database.
+function Stop-KRAbandonedMonitors([string]$DataDirectory,[string]$WorkerScript) {
+    Assert-KRNoApplicationProcesses
+    foreach ($row in @(Get-KRSessionMonitors $DataDirectory)) {
+        if ($row.script -ne $WorkerScript -or -not [IO.Path]::IsPathRooted($row.folder)) { throw "Unverified diagnostic monitor PID $($row.pid); no process stopped." }
+        $folder = [IO.Path]::GetFullPath($row.folder)
+        Assert-KRPlainPath $folder
+        $owner = Join-Path $folder 'session.owner'
+        Assert-KRPlainPath $owner
+        if (-not (Test-Path -LiteralPath $owner -PathType Leaf)) { throw "Monitor PID $($row.pid) has no session owner; no process stopped." }
+        $id = [IO.File]::ReadAllText($owner)
+        if ($id -notmatch '^[0-9a-f]{32}$' -or -not ([IO.Path]::GetFileName($folder).EndsWith('-' + $id.Substring(0,8)))) { throw 'Invalid monitor session owner; no process stopped.' }
+        $p = Get-Process -Id ([int]$row.pid) -ErrorAction SilentlyContinue
+        if (-not $p) { continue }
+        try {
+            $null = $p.Handle
+            $identity = Get-KRIdentity $p
+            $marker = Join-Path $folder 'monitor.started'
+            if (Test-Path -LiteralPath $marker -PathType Leaf) {
+                Assert-KRPlainPath $marker
+                $saved = Get-Content -LiteralPath $marker -Raw -Encoding UTF8 | ConvertFrom-Json
+                if (-not (Test-KRIdentity $identity $saved)) { throw 'Monitor identity marker mismatch; no process stopped.' }
+            }
+            $info = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)" -OperationTimeoutSec 5 -ErrorAction Stop
+            if ($p.HasExited) { continue }
+            if (-not $info -or $info.CommandLine -cne $row.command -or $p.ProcessName -ne 'powershell') { throw 'Monitor process changed; no process stopped.' }
+            Write-Host "Stopping leftover diagnostic monitor (PID $($p.Id))..."
+            $end = Join-Path $folder 'end.txt'
+            Assert-KRPlainPath $end
+            if (-not (Test-Path -LiteralPath $end)) { Write-KRNewFile $end ([DateTimeOffset]::Now.ToString('o')) }
+            if (-not $p.WaitForExit(5000)) {
+                Assert-KRNoApplicationProcesses
+                $info = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)" -OperationTimeoutSec 5 -ErrorAction Stop
+                if (-not $p.HasExited) {
+                    if (-not $info -or $info.CommandLine -cne $row.command -or -not (Test-KRIdentity $identity (Get-KRIdentity $p))) { throw 'Monitor process changed; no force stop.' }
+                    $p.Kill()
+                    if (-not $p.WaitForExit(5000)) { throw 'Monitor exit not confirmed.' }
+                    Write-Warning 'Leftover diagnostic monitor was stopped; partial diagnostic files retained.'
+                }
+            }
+        } finally { $p.Dispose() }
+    }
+    Assert-KRNoDiagnosticsProcesses $DataDirectory
 }
 # Preserve stale control records separately; never delete or scan raw logs here.
 # Caller holds the diagnostics lock. No process may be active.
@@ -170,7 +236,7 @@ function Save-KRInterruptedSession([string]$DataDirectory,[string]$OutputDirecto
     $flag = Join-Path $DataDirectory 'krats-detailed-logging.flag'
     $records = @($state,$flag | Where-Object { Test-Path -LiteralPath $_ })
     if (-not $records.Count) { return }
-    Assert-KRNoDiagnosticsProcesses
+    Assert-KRNoDiagnosticsProcesses $DataDirectory
     foreach ($path in $records) {
         Assert-KRPlainPath $path
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Invalid control file: $path" }
@@ -187,7 +253,7 @@ function Save-KRInterruptedSession([string]$DataDirectory,[string]$OutputDirecto
         if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $hashes[$path]) { throw 'Recovery copy verification failed.' }
     }
     Write-KRNewFile (Join-Path $folder 'recovery.txt') 'Interrupted session control records preserved. Original session folder and application logs remain unchanged. No log export was performed; raw logs may rotate later.'
-    Assert-KRNoDiagnosticsProcesses
+    Assert-KRNoDiagnosticsProcesses $DataDirectory
     # Release flag first, then state; leave state if the flag cannot be released.
     foreach ($path in @($flag,$state)) {
         if ($hashes.ContainsKey($path)) {
